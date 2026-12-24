@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { configuration, residentReply, transcribe, synthesize } from '../server/providers.js';
+
+function stub(t, fn) { const original = globalThis.fetch; globalThis.fetch = fn; t.after(() => { globalThis.fetch = original; }); }
+const json = body => new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+
+test('Gateway request carries the persona and complete ordered dialogue', async t => {
+  let captured;
+  stub(t, async (url, init) => { captured = { url, ...init, body: JSON.parse(init.body) }; return json({ choices: [{ message: { content: JSON.stringify({ mode: 'resident', reply: 'Could we wait?', affect: 'guarded' }) } }], usage: { prompt_tokens: 47, completion_tokens: 12 } }); });
+  const result = await residentReply(configuration({ ASSEMBLYAI_API_KEY: 'fixture-key' }), { messages: [{ role: 'resident', text: 'Hello.' }, { role: 'student', text: 'My name is Alex.' }, { role: 'resident', text: 'Hello Alex.' }] }, 'Would you prefer to wait?');
+  assert.equal(captured.body.messages[0].role, 'system'); assert.equal(captured.body.messages.length, 5); assert.equal(captured.body.messages[2].content, 'My name is Alex.'); assert.equal(captured.headers.authorization, 'fixture-key'); assert.equal(result.usage.inputTokens, 47);
+});
+test('invalid or reasoning-contaminated model output fails closed', async t => {
+  let current;
+  stub(t, async () => json({ choices: [{ message: { content: current } }] }));
+  for (const content of ['not json', '<think>private reasoning</think>{"reply":"hello"}', '{"mode":"resident","reply":"hello","affect":"invented"}']) {
+    current = content;
+    await assert.rejects(residentReply(configuration({ ASSEMBLYAI_API_KEY: 'fake' }), { messages: [] }, 'Hello'), /unusable reply/);
+  }
+});
+test('transcription uploads raw bytes, polls, and deletes its provider transcript', async t => {
+  const calls = [];
+  stub(t, async (url, init = {}) => {
+    calls.push({ url, ...init });
+    if (url.endsWith('/upload')) { assert.ok(Buffer.isBuffer(init.body)); return json({ upload_url: 'https://provider.example/fixture' }); }
+    if (init.method === 'POST') { assert.deepEqual(JSON.parse(init.body).speech_models, ['universal-2']); return json({ id: 'fixture-id' }); }
+    if (init.method === 'DELETE') return json({ id: 'fixture-id' });
+    return json({ status: 'completed', text: 'Hello Margaret.', audio_duration: 2 });
+  });
+  const result = await transcribe(configuration({ ASSEMBLYAI_API_KEY: 'fake' }), Buffer.alloc(400));
+  assert.equal(result.text, 'Hello Margaret.'); assert.equal(calls.at(-1).method, 'DELETE');
+});
+test('failed/silent transcription still requests provider deletion', async t => {
+  let deleted = false;
+  stub(t, async (url, init = {}) => {
+    if (url.endsWith('/upload')) return json({ upload_url: 'https://provider.example/fixture' });
+    if (init.method === 'POST') return json({ id: 'fixture-id' });
+    if (init.method === 'DELETE') { deleted = true; return json({}); }
+    return json({ status: 'completed', text: '' });
+  });
+  await assert.rejects(transcribe(configuration({ ASSEMBLYAI_API_KEY: 'fake' }), Buffer.alloc(400)), /No speech/); assert.equal(deleted, true);
+});
+test('TTS uses the documented WAV endpoint and rejects non-audio errors', async t => {
+  stub(t, async (url, init) => { assert.equal(url, 'https://tts.us.assemblyai.com/v1/speech'); const body = JSON.parse(init.body); assert.equal(body.container, 'wav'); assert.equal(body.stream, false); assert.equal(body.text, 'Hello.'); return new Response('RIFF-fixture', { headers: { 'content-type': 'audio/wav', 'x-tts-billed-characters': '6' } }); });
+  const result = await synthesize(configuration({ ASSEMBLYAI_API_KEY: 'fake' }), 'Hello.'); assert.equal(result.characters, 6); assert.ok(Buffer.isBuffer(result.bytes));
+  globalThis.fetch = async () => json({ error: 'bad' });
+  await assert.rejects(synthesize(configuration({ ASSEMBLYAI_API_KEY: 'fake' }), 'Hello.'), /invalid recording/);
+});
+test('NVIDIA uses its own key and Bearer scheme; credentials errors are redacted', async t => {
+  stub(t, async (_url, init) => { assert.equal(init.headers.authorization, 'Bearer fake-nvidia'); return new Response('private provider internals', { status: 401 }); });
+  await assert.rejects(residentReply(configuration({ LLM_PROVIDER: 'nvidia', NVIDIA_API_KEY: 'fake-nvidia' }), { messages: [] }, 'Hello'), /rejected its credentials/);
+});

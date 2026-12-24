@@ -1,0 +1,20 @@
+{
+  "scanned": "2026-12-25",
+  "findings": {
+    "repository": "empty except newly authored PLAN.md",
+    "framework": "React TypeScript + Node.js",
+    "fonts": "Instrument Sans + Schibsted Grotesk",
+    "palette": "Dose, warm neutrals and teal"
+  },
+  "preserve": [
+    "recruiter requirements",
+    "student as user",
+    "resident agency"
+  ],
+  "introduce": [
+    "session API",
+    "conversation interface",
+    "reflection",
+    "voice adapters"
+  ]
+}

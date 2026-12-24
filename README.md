@@ -1,0 +1,103 @@
+# Carefully — a conversation with Margaret
+
+A student-facing care communication training prototype for Gemini Education. The **student is the human user**; **Margaret is the fictional AI resident**. Respecting a refusal is a valid outcome.
+
+## Run locally
+
+Requires Node.js 22+ (Node 24 used for validation).
+
+```sh
+npm ci
+cp .env.example .env
+npm run dev
+```
+
+Open http://localhost:3000. The Vite frontend proxies `/api` to the Node API on port 3001. No credentials are needed for the explicitly labelled **offline text walkthrough**.
+
+For the complete voice prototype, set `ASSEMBLYAI_API_KEY` in `.env`, restart, and choose **Live conversation**. AssemblyAI supplies speech transcription, its LLM Gateway supplies `nemotron-nano-9b-v2`, and its TTS API speaks Margaret’s replies. Confirm that your account can access all three products and has credits. Never put a key in a `VITE_` variable or commit `.env`.
+
+To use NVIDIA for the conversational model instead, set `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, and an account-supported `LLM_MODEL`. The example Nano model ID must be checked against your current NVIDIA account. AssemblyAI still supplies transcription and speech output. Provider models and voice IDs are configurable; the default `aai-mary` catalogue voice needs an audition before final submission.
+
+## Use the prototype
+
+1. Start a session using fictional information only.
+2. Record a turn (up to 45 seconds), stop, review/edit the transcript, and send. Typing is always available. Headphones avoid speaker feedback.
+3. Listen to Margaret, stop/replay when needed, then reply. The server carries the full session history on every model turn; the browser cannot submit fabricated history.
+4. Try patient and forceful approaches. Margaret can decline. An apology can repair trust without obligating agreement.
+5. Use **Pause & seek trainer** anytime, or express personal distress. The simulation steps out of character and directs you to a real trainer. It cannot contact them.
+6. Finish and review communication, consent and dignity. Save the reflection or clear the session.
+
+Microphone capture requires HTTPS or localhost and browser permission. Supported MediaRecorder types are selected at runtime. Denied microphone access, silent audio, service failures and expired sessions have recoverable UI states. No browser speech service is used as an undisclosed fallback.
+
+## Build, verify, serve
+
+```sh
+npm run check
+npm run build
+npm start
+```
+
+The built frontend and API are served together at http://localhost:3001. `PORT` controls the server; `--host` and `--port` CLI flags are also supported. `npm run dev` uses `PORT` for Vite, with the API fixed at 3001, so use a different frontend port or leave the `.env` example unchanged for the backend child process.
+
+For deployment, put the Node service behind HTTPS and set `NODE_ENV=production`, `APP_ORIGIN` to the exact public origin, and `TRUST_PROXY=1` only when behind exactly one trusted reverse proxy. Production cookies are secure. A plain HTTP Docker run will not support production sessions; terminate TLS at your reverse proxy. The Dockerfile builds the frontend and runs the API as a non-root user.
+
+```sh
+docker build -t carefully .
+docker run --env-file .env -e APP_ORIGIN=https://your-host.example -p 3001:3001 carefully
+```
+
+The health check assumes port 3001; adapt it if changing the container's port. No public deployment is performed automatically. Do not expose a paid, unauthenticated demo broadly: per-IP limits are present, but global budgets and evaluator access control are next steps.
+
+## Architecture
+
+```mermaid
+flowchart TD
+  UI["Student: React practice room"] -->|"Recording"| API["Node.js session API"]
+  API --> STT["AssemblyAI transcription"]
+  STT -->|"Editable transcript"| UI
+  UI -->|"Confirmed text"| API
+  API --> Guard["Distress and coercion checks"]
+  Guard --> Model["Nemotron with bounded history"]
+  Guard --> Trainer["Out-of-character trainer pause"]
+  Model --> API
+  API --> TTS["AssemblyAI speech output"]
+  TTS --> UI
+```
+
+- `server/scenario.js`: persona, transparent offline engine, distress/coercion checks, evidence-linked formative rubric
+- `server/providers.js`: AssemblyAI STT/TTS and Gateway/NVIDIA adapters, timeouts, validation, transcript cleanup
+- `server/app.js`: session ownership, expiry, limits, input validation, trainer preemption and API routes
+- `src/App.tsx`: voice lifecycle, transcript review, conversation, support, reflection and reset
+- `src/styles.css`, `tokens.css`: responsive, self-hosted typography and Hallmark-informed design
+- `test/`: scenario, API and provider-contract regression tests; CI runs tests and the production build
+
+## API
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/config` | Public capability flags; never keys |
+| `POST /api/session` | Start demo/live; HttpOnly session cookie |
+| `GET /api/session` / `DELETE /api/session` | Restore / clear |
+| `POST /api/turn` | Confirmed text; server owns history |
+| `POST /api/transcribe` | Raw recorded audio, maximum 6 MB |
+| `POST /api/speech` | Speak only an existing server-owned reply ID |
+| `POST /api/pause` | Immediate trainer handoff, including during inference |
+| `POST /api/finish` | End role play and produce feedback |
+| `GET /api/health` | Health probe |
+
+## Data, safety and limitations
+
+Only fictional data belongs here. No account or database is needed. Sessions expire after 30 minutes and are bounded to 30 turns; memory is process-local. Two recent voice clips are cached per session. Inbound audio is held transiently, then sent to AssemblyAI. Transcript deletion is attempted after success/error/timeout; provider policies and failed cleanup are separate from local reset. Local expiry is pruned on API requests; an idle process can retain expired bytes until the next request or shutdown. Provider jobs already in flight may finish and incur charges after a pause/reset, but stale results cannot resume the role play.
+
+Heuristics and an LLM cannot reliably recognise every distressed user or assess clinical competence. The manual pause is always available. Reflection quotes real student messages but uses simple wording rules; it has false positives and negatives, no validated score, and no analysis of vocal prosody. The visible affect is a simulated character state, not emotion recognition. The API has session isolation, origin checks, size limits, bounded memory and per-IP rate limiting; it is a prototype, not a production care system.
+
+## Submission materials and status
+
+- [One-page design note](docs/DESIGN_NOTE.pdf), with choices, limitations, estimated cost and next steps
+- [Three-minute demo script](docs/DEMO_SCRIPT.md), to record after real-key validation
+- [Verification record](docs/VERIFICATION.md), separating automated/mocked checks from live checks
+- [Implementation plan](PLAN.md)
+
+**Live provider acceptance and the final narrated voice demo need credentials and a suitable voice audition.** Offline behaviour and mocked adapter tests are not proof of a working live call. 21st.dev MCP is pending user authentication; this draft uses Hallmark and original implementation, not an authenticated 21st component. Typeface packages use their bundled open font licences; Lucide uses ISC. See [third-party notices](docs/THIRD_PARTY_NOTICES.md).
+
+Official integration references checked 25 December 2026: [STT quickstart](https://www.assemblyai.com/docs/pre-recorded-audio/getting-started/transcribe-an-audio-file), [Gateway conversation API](https://www.assemblyai.com/docs/llm-gateway/chat-completions), [model catalogue](https://www.assemblyai.com/docs/llm-gateway/available-models), [TTS quickstart](https://www.assemblyai.com/docs/tts/getting-started/quickstart), [pricing](https://www.assemblyai.com/pricing).

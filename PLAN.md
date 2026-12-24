@@ -1,28 +1,34 @@
-# Margaret — implementation plan
+# Margaret - first-draft delivery plan
 
-A student-facing care communication simulator for Gemini Education's December 28, 2026 assignment. Margaret is a fictional 82-year-old resident, never the human user. Respecting a refusal is a valid outcome.
+The student is the user. Margaret is the fictional resident played by AI. Respecting her refusal is a valid outcome. Recruiter deadline: 28 December 2026.
 
-## Delivery checklist
-- [ ] Node.js API and responsive React/TypeScript practice room
-- [ ] Session-scoped server-owned conversation history and expiry
-- [ ] Margaret persona: mild memory loss without caricature; reasons for reluctance, consent and choices
-- [ ] Different responses to respectful versus coercive language; repair after an apology
-- [ ] Distress detection and explicit out-of-character trainer handoff
-- [ ] AssemblyAI microphone recording/transcription with editable transcript
-- [ ] Contextual language-model adapter; explicit offline demonstration mode
-- [ ] Voice output adapter (provider decision pending), playback and stop controls
-- [ ] Evidence-based communication, consent and dignity feedback
-- [ ] Error, empty, loading, mobile and keyboard accessibility states
-- [ ] Meaningful API, scenario, security and browser checks
-- [ ] One-page design/limitations/cost/next-steps note
-- [ ] Three-minute demo script and recording if runtime permits
-- [ ] README, environment template, Docker and CI setup
+## Implemented
 
-## Design direction
-A quiet practice room, warm neutral surfaces, deep teal actions, clear conversation turns, a prominent pause/trainer route, no score for persuading Margaret to shower. Hallmark guides visual quality. 21st.dev MCP authentication is pending; its use will be recorded honestly.
+- [x] Node.js API and React/TypeScript responsive practice room
+- [x] Fixed character prompt, server-owned session history, 30 turns and 30-minute expiry
+- [x] Respectful and forceful approaches, consent boundaries, apology/repair and name recall
+- [x] Distress interruption, explicit out-of-character handoff, manual pause that preempts inference
+- [x] AssemblyAI recording/transcription adapter and editable transcript workflow
+- [x] AssemblyAI Gateway / Nemotron Nano 9B v2; optional direct NVIDIA adapter
+- [x] AssemblyAI speech adapter, replay/stop, limited session audio cache
+- [x] Transparent offline text walkthrough
+- [x] Evidence-linked reflection on communication, consent and dignity
+- [x] Loading/error/empty states, keyboard controls, reduced motion and responsive styles
+- [x] Scenario/API/provider-contract tests and build validation
+- [x] Desktop browser walkthrough of conversation, refusal, trainer support and reflection
+- [x] One-page PDF note, Markdown source and reproducible note generator
+- [x] Three-minute demo script, README, environment template, Dockerfile and CI workflow
 
-## Architecture
-React + TypeScript frontend; Node.js server; AssemblyAI speech-to-text; configurable model service with full bounded history. API secrets stay server-side. No database or real personal data is necessary: memory expires and a session can be deleted.
+## Before recruiter submission
 
-## Verification boundary
-Provider calls require configured credentials. An offline scenario engine can demonstrate flows but is explicitly labelled and is not evidence of working voice or live AI.
+- [ ] Configure the user's AssemblyAI key and confirm STT, Gateway/Nemotron and TTS access
+- [ ] Audition the synthetic catalogue voice and confirm a suitable Margaret performance
+- [ ] Run real microphone -> transcription -> model -> speech sessions, recording latency and usage
+- [ ] Check mobile rendering and microphone behaviour on a physical phone
+- [ ] Record the actual three-minute live voice demo (script supplied)
+- [ ] Connect 21st.dev MCP if the user wants its authenticated UI tools added
+- [ ] Obtain educator review of scenario and feedback, then the user's visual review
+
+## Design record
+
+Hallmark's Dose direction informed the warm neutral surfaces, restrained teal controls, self-hosted Instrument Sans/Schibsted Grotesk and conversation-first app layout. No premium 21st component or authenticated MCP call is claimed. The initial page was tightened after desktop review to put the primary action earlier. Local backend/source tests and provider mocks do not prove live service behaviour. See docs/VERIFICATION.md for the current evidence and limits.

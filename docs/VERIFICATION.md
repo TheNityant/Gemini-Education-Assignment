@@ -1,0 +1,28 @@
+# Verification record - 25 December 2026
+
+## Passed locally
+
+- `npm run check`: **21 tests passed**, TypeScript check passed, Vite production build passed.
+- `npm audit --omit=dev --audit-level=high`: **0 vulnerabilities** in the checked dependency tree.
+- Scenario/API tests cover distinct sessions, immutable client history, bounded turns, cookie flags, cross-origin rejection, invalid input, provider failure/retry, explicit distress, refusal under pressure, apology/repair, name recall, quoted feedback evidence, expiry, manual support and preempting a pending model reply.
+- Provider-contract tests use mocked HTTP responses to check the Gateway/NVIDIA request shape, full history, output validation, STT binary upload/poll/delete, silent-audio cleanup, TTS WAV contract and redacted credential errors. These do not call a paid provider or synthesise speech.
+- Managed desktop browser walkthrough exercised start, transcript entry/send, forceful refusal, distress handoff and reflection. It visibly confirmed the support message and evidence from the submitted student turns. Findings corrected: case-sensitive name lookup, an introduction incorrectly entering the recall branch, blocked trainer pause, late response restoration, completed-session timing, and page scroll caused by transcript updates.
+- `docs/DESIGN_NOTE.pdf`: generated from source, confirmed one A4 page with `pdfinfo`, rendered with Poppler and visually inspected for clipping and legibility.
+- Hallmark static lint: **0 FAIL**, two warnings reviewed. The root accent-ink token is used against a dark primary button, and the secondary button has an outlined edge on a surface-coloured fill. The optional render tier could not run because its Puppeteer dependency was unavailable; no rendered lint pass is claimed.
+
+## Not yet verified
+
+- No AssemblyAI or NVIDIA credential was supplied in this workspace. Live voice input, STT/Gateway/TTS account access, synthetic voice suitability, provider latency and actual billed session cost remain unverified.
+- The final three-minute narrated/live voice video is not recorded. `docs/DEMO_SCRIPT.md` supplies the timed recording plan.
+- Mobile CSS is implemented; physical-phone microphone behaviour, mobile browser support and narrow-screen rendered review remain pending.
+- Docker configuration and CI are supplied. A Docker build and a remote GitHub Actions result are not yet claimed here.
+- 21st.dev authentication is pending. No authenticated 21st.dev design tool was used.
+
+## Real-key acceptance checklist
+
+1. Copy `.env.example` to `.env`, configure `ASSEMBLYAI_API_KEY`, select the model and audition `ASSEMBLYAI_VOICE_ID`. Restart the server.
+2. Use a private HTTPS preview or localhost and select live practice. Test mic permission granted/denied, silent audio, transcript editing, spoken reply/replay/stop, and text fallback.
+3. Test an introduction and later recall; warm/privacy choices without assumed consent; forceful language; apology; accepting refusal; and two different sessions with different fictional names.
+4. Test personal distress and manually pause during inference and transcription. Confirm no late reply reopens the role play and no trainer notification is claimed.
+5. Complete a session and check every feedback quote against the transcript. Read actual provider usage, verify rate assumptions and update the note if needed.
+6. Check 375px/390px mobile, tablet, desktop, keyboard-only use and reduced motion. Record the final demo after these checks.
