@@ -68,7 +68,7 @@ export default function App() {
     if (problem instanceof ApiError && problem.status === 401) {
       epoch.current++; stopAudio(); discardRecording.current = true;
       if (recorder.current?.state === 'recording') recorder.current.stop();
-      setSession(null); setText(''); setView('practice'); setBusy('');
+      setSession(null); setText(''); setElapsed(0); setView('practice'); setBusy('');
     }
     setError(problem.message);
   }
@@ -110,7 +110,7 @@ export default function App() {
   }
   async function reset() {
     epoch.current++; stopAudio(); setBusy('Clearing this session'); setError('');
-    try { await api('session', undefined, 'DELETE'); setSession(null); setText(''); setView('practice'); setConsent(false); setConfirmReset(false); }
+    try { await api('session', undefined, 'DELETE'); setSession(null); setText(''); setElapsed(0); setView('practice'); setConsent(false); setConfirmReset(false); }
     catch (e) { reportError(e); setConfirmReset(false); } finally { setBusy(''); }
   }
   async function record() {
