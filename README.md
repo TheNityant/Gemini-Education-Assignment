@@ -140,3 +140,8 @@ Heuristics and an LLM cannot reliably recognise every distressed user or assess 
 **Live provider acceptance and the final narrated voice demo need credentials and a suitable voice audition.** Offline behaviour and mocked adapter tests are not proof of a working live call. 21st.dev MCP is pending user authentication; this draft uses Hallmark and original implementation, not an authenticated 21st component. Typeface packages use their bundled open font licences; Lucide uses ISC. See [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 
 Official integration references checked 25 December 2026: [STT quickstart](https://www.assemblyai.com/docs/pre-recorded-audio/getting-started/transcribe-an-audio-file), [Gateway conversation API](https://www.assemblyai.com/docs/llm-gateway/chat-completions), [model catalogue](https://www.assemblyai.com/docs/llm-gateway/available-models), [TTS quickstart](https://www.assemblyai.com/docs/tts/getting-started/quickstart), [pricing](https://www.assemblyai.com/pricing).
+
+
+## Margaret voice acceptance
+
+The default is Charlotte (`aai-charlotte`), documented as an older female voice. Existing ASSEMBLYAI_VOICE_ID settings override it; update Vercel and local .env explicitly if they still use Mary. Run `npm run diagnose:voice` for three short, billable fictional TTS auditions and verify the returned identity. Listen before submission: an ID match does not prove perceived age or emotional realism. See [voice acceptance](docs/MARGARET_VOICE.md).

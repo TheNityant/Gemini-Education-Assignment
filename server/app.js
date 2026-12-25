@@ -63,7 +63,7 @@ export function createApp({ config = configuration(), providers = { residentRepl
     }); task.completed = true; return result; } catch (error) { if (error.status === 401) throw new ProviderError('This practice was cleared or expired while the reply was being prepared.', 409); throw error; }
   };
   app.get('/api/health', async (_req, res) => { await sessions.health(); res.json({ ok: true, storage: sessions.distributed ? 'postgres' : 'local' }); });
-  app.get('/api/config', (_req, res) => res.json({ liveAvailable: Boolean(config.llmKey && config.model), voiceAvailable: Boolean(config.assemblyKey), model: config.model, replyAdapterVersion, llmProvider: config.llmProvider, maximumTurns: 30, maximumRecordingSeconds: 45, maximumAudioBytes: MAX_AUDIO_BYTES }));
+  app.get('/api/config', (_req, res) => res.json({ liveAvailable: Boolean(config.llmKey && config.model), voiceAvailable: Boolean(config.assemblyKey), model: config.model, replyAdapterVersion, llmProvider: config.llmProvider, voiceId: config.voice, maximumTurns: 30, maximumRecordingSeconds: 45, maximumAudioBytes: MAX_AUDIO_BYTES }));
   app.post('/api/session', async (req, res) => {
     const { mode } = z.object({ mode: z.enum(['demo', 'live']) }).strict().parse(req.body);
     if (mode === 'live' && (!config.llmKey || !config.model)) throw new ProviderError('Live AI is not configured. Choose offline practice or configure the server API key.', 503);
@@ -139,6 +139,8 @@ export function createApp({ config = configuration(), providers = { residentRepl
       const result = await providers.synthesize(config, m.text);
       if (result.bytes.length > MAX_AUDIO_BYTES) throw new ProviderError('The spoken reply was too large. Please read the transcript and continue.', 502);
       await complete(token, task, s => { s.usage.speechCharacters += result.characters; s.audio.set(messageId, result.bytes); if (s.audio.size > 2) s.audio.delete(s.audio.keys().next().value); });
+      res.set('X-Practice-Voice-Verified', String(Boolean(result.voiceVerified)));
+      if (result.voiceId) res.set('X-Practice-Voice-Id', result.voiceId);
       res.type('audio/wav').send(result.bytes);
     } finally { await release(token, task); }
   });

@@ -145,3 +145,15 @@ test('live captions mint short-lived streaming-only tokens without returning the
   assert.deepEqual(JSON.parse(sent.options.body), { product: 'streaming', expires_in_seconds: 10, max_session_duration_seconds: 60 });
   assert.equal(JSON.stringify(result).includes('private-key'), false);
 });
+
+test('Margaret defaults to the documented older female voice and verifies the returned identity', async t => {
+  assert.equal(configuration({}).voice, 'aai-charlotte');
+  assert.equal(configuration({ ASSEMBLYAI_VOICE_ID: ' aai-nancy ' }).voice, 'aai-nancy');
+  stub(t, async (_url, init) => {
+    assert.equal(JSON.parse(init.body).voice_id, 'aai-charlotte');
+    return new Response('RIFF-fixture', { headers: { 'content-type': 'audio/wav', 'x-tts-voice-id': 'aai-charlotte' } });
+  });
+  assert.equal((await synthesize(configuration({}), 'Could we talk first?')).voiceVerified, true);
+  globalThis.fetch = async () => new Response('RIFF-fixture', { headers: { 'content-type': 'audio/wav', 'x-tts-voice-id': 'aai-selena' } });
+  await assert.rejects(synthesize(configuration({}), 'Could we talk first?'), /different voice/);
+});

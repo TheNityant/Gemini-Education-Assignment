@@ -24,7 +24,7 @@ export function configuration(env = process.env) {
     llmProvider: provider,
     model: (provider === 'nebius' ? env.NEBIUS_MODEL?.trim() : '') || env.LLM_MODEL?.trim() || (provider === 'nebius' ? '' : provider === 'nvidia' ? 'nvidia/nvidia-nemotron-nano-9b-v2' : 'nemotron-nano-9b-v2'),
     speechModel: env.ASSEMBLYAI_STT_MODEL || 'universal-2',
-    voice: env.ASSEMBLYAI_VOICE_ID || 'aai-mary',
+    voice: env.ASSEMBLYAI_VOICE_ID?.trim() || 'aai-charlotte',
     streamingModel: env.ASSEMBLYAI_STREAMING_MODEL || 'assemblyai-stt-3-7-realtime-agent',
   };
 }
@@ -178,7 +178,9 @@ export async function synthesize(config, text) {
   if (!response.headers.get('content-type')?.includes('audio/')) throw new ProviderError('The speech service returned an invalid recording.');
   const bytes = Buffer.from(await response.arrayBuffer());
   if (!bytes.length || bytes.length > 12 * 1024 * 1024) throw new ProviderError('The speech service returned an invalid recording.');
-  return { bytes, characters: Number(response.headers.get('x-tts-billed-characters')) || text.length };
+  const voiceId = response.headers.get('x-tts-voice-id');
+  if (voiceId && voiceId.toLowerCase() !== config.voice.toLowerCase()) throw new ProviderError('The speech service returned a different voice than requested. Please check the voice configuration.');
+  return { bytes, characters: Number(response.headers.get('x-tts-billed-characters')) || text.length, voiceId, voiceVerified: Boolean(voiceId) };
 }
 
 export async function streamingToken(config) {

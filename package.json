@@ -12,7 +12,8 @@
     "models:llm": "node --env-file-if-exists=.env scripts/list-models.mjs",
     "config:check": "node --env-file-if-exists=.env scripts/check-config.mjs",
     "diagnose:app": "node scripts/diagnose-app.mjs",
-    "db:migrate": "node --env-file-if-exists=.env scripts/migrate-db.mjs"
+    "db:migrate": "node --env-file-if-exists=.env scripts/migrate-db.mjs",
+    "diagnose:voice": "node --env-file-if-exists=.env scripts/diagnose-voice.mjs"
   },
   "keywords": [],
   "author": "",

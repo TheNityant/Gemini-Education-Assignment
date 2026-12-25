@@ -37,7 +37,7 @@ Add these under **Settings → Environment Variables**, initially for **Producti
 | `NEBIUS_MODEL` | `nvidia/Nemotron-3_5-Lightning` |
 | `ASSEMBLYAI_API_KEY` | Your existing, separate AssemblyAI secret |
 | `ASSEMBLYAI_STT_MODEL` | `universal-2` |
-| `ASSEMBLYAI_VOICE_ID` | `aai-mary` |
+| `ASSEMBLYAI_VOICE_ID` | `aai-charlotte` |
 | `APP_ORIGIN` | Your exact production origin, e.g. `https://your-project.vercel.app`, no trailing slash |
 
 Vercel sets `NODE_ENV=production` and its runtime flags. Do not copy local `PORT` or `SESSION_DB_PATH` into Vercel. Do not prefix secrets with `VITE_`. Configure Preview separately if needed: its origin must match that preview, or omit APP_ORIGIN there to use the request's same origin. Use a separate Supabase project for isolated preview data where available. Different deployment hosts do not share browser cookies.
