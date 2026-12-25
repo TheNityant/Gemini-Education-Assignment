@@ -1,20 +1,22 @@
 {
   "scanned": "2026-12-25",
   "findings": {
-    "repository": "empty except newly authored PLAN.md",
+    "repository": "Existing React/Express voice prototype; visual redesign only",
     "framework": "React TypeScript + Node.js",
-    "fonts": "Instrument Sans + Schibsted Grotesk",
-    "palette": "Dose, warm neutrals and teal"
+    "fonts": "Hedvig Letters Serif + Instrument Sans",
+    "palette": "Custom graphite, warm ivory and amber",
+    "employer_brand": "Public text reviewed; rendered brand appearance unverified"
   },
   "preserve": [
     "recruiter requirements",
     "student as user",
-    "resident agency"
+    "resident agency",
+    "voice lifecycle and session guards",
+    "trainer preemption"
   ],
   "introduce": [
-    "session API",
-    "conversation interface",
-    "reflection",
-    "voice adapters"
+    "open transcript",
+    "typographic resident brief",
+    "responsive graphite studio"
   ]
 }

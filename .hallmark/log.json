@@ -1,27 +1,38 @@
 [
- {
-  "scope": "app",
-  "shape": "app screen",
-  "theme": "dose",
-  "axes": "light/grotesk-sans/chromatic-green",
-  "hero": "none, practice interface",
-  "nav": "two session views",
-  "footer": "product colophon",
-  "imagery": "resident initial, no photograph",
-  "photos": [],
-  "entry": "student practice room",
-  "fingerprint": "Margaret: conversation, refusal, trainer support, reflection",
-  "sections": [
-   "profile",
-   "conversation",
-   "composer",
-   "support",
-   "reflection"
-  ],
-  "signature": "resident conversation transcript",
-  "waived": [],
-  "prompt": "fictional Margaret care communication prototype",
-  "date": "2026-12-24",
-  "mode": "build"
- }
+  {
+    "scope": "app",
+    "shape": "app screen",
+    "theme": "dose",
+    "axes": "light/grotesk-sans/chromatic-green",
+    "hero": "none, practice interface",
+    "nav": "two session views",
+    "footer": "product colophon",
+    "imagery": "resident initial, no photograph",
+    "photos": [],
+    "entry": "student practice room",
+    "fingerprint": "Margaret: conversation, refusal, trainer support, reflection",
+    "sections": [
+      "profile",
+      "conversation",
+      "composer",
+      "support",
+      "reflection"
+    ],
+    "signature": "resident conversation transcript",
+    "waived": [],
+    "prompt": "fictional Margaret care communication prototype",
+    "date": "2026-12-24",
+    "mode": "build"
+  },
+  {
+    "scope": "app",
+    "theme": "custom graphite studio",
+    "axes": "dark/serif/amber",
+    "date": "2026-12-25",
+    "mode": "redesign",
+    "signature": "resident brief and open conversation",
+    "static_lint": "0 FAIL / 0 REFLEX / 0 WARN",
+    "rendered_review": "Blocked by browser security policy; user review pending",
+    "photos": []
+  }
 ]

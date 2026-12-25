@@ -6,16 +6,19 @@
 - `npm audit --omit=dev --audit-level=high`: **0 vulnerabilities** in the checked dependency tree.
 - Scenario/API tests cover distinct sessions, immutable client history, bounded turns, cookie flags, cross-origin rejection, invalid input, provider failure/retry, explicit distress, refusal under pressure, apology/repair, name recall, quoted feedback evidence, expiry, manual support and preempting a pending model reply.
 - Provider-contract tests use mocked HTTP responses to check the Gateway/NVIDIA request shape, full history, output validation, STT binary upload/poll/delete, silent-audio cleanup, TTS WAV contract and redacted credential errors. These do not call a paid provider or synthesise speech.
-- Managed desktop browser walkthrough exercised start, transcript entry/send, forceful refusal, distress handoff and reflection. It visibly confirmed the support message and evidence from the submitted student turns. Findings corrected: case-sensitive name lookup, an introduction incorrectly entering the recall branch, blocked trainer pause, late response restoration, completed-session timing, and page scroll caused by transcript updates.
+- **Historical, original cream/teal theme only:** managed desktop browser walkthrough exercised start, transcript entry/send, forceful refusal, distress handoff and reflection. It visibly confirmed the support message and evidence from the submitted student turns. Findings corrected: case-sensitive name lookup, an introduction incorrectly entering the recall branch, blocked trainer pause, late response restoration, completed-session timing, and page scroll caused by transcript updates.
 - `docs/DESIGN_NOTE.pdf`: generated from source, confirmed one A4 page with `pdfinfo`, rendered with Poppler and visually inspected for clipping and legibility.
-- Hallmark static lint: **0 FAIL**, two warnings reviewed. The root accent-ink token is used against a dark primary button, and the secondary button has an outlined edge on a surface-coloured fill. The optional render tier could not run because its Puppeteer dependency was unavailable; no rendered lint pass is claimed.
+- Redesigned frontend static lint: **0 FAIL, 0 REFLEX, 0 WARN**. This is a source check, not rendered accessibility verification. An earlier optional render-tier attempt lacked Puppeteer; no rendered lint pass is claimed.
+- The design note was regenerated after the visual redesign, remained one A4 page and was rendered/visually inspected.
 
 ## Not yet verified
+
+- The managed browser security gate denied access to the local preview for the redesigned theme. No workaround was attempted. Setup, conversation, support, reflection, narrow-screen layout and keyboard walkthroughs of the **new** interface remain pending. The original-theme browser checks above do not certify the new layout.
 
 - No AssemblyAI or NVIDIA credential was supplied in this workspace. Live voice input, STT/Gateway/TTS account access, synthetic voice suitability, provider latency and actual billed session cost remain unverified.
 - The final three-minute narrated/live voice video is not recorded. `docs/DEMO_SCRIPT.md` supplies the timed recording plan.
 - Mobile CSS is implemented; physical-phone microphone behaviour, mobile browser support and narrow-screen rendered review remain pending.
-- Docker configuration and CI are supplied. A Docker build and a remote GitHub Actions result are not yet claimed here.
+- Docker configuration and CI are supplied. A Docker build is not claimed. The original implementation CI passed; any newer redesign CI result must be checked on its commit.
 - 21st.dev authentication is pending. No authenticated 21st.dev design tool was used.
 
 ## Real-key acceptance checklist

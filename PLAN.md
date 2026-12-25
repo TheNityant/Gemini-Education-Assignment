@@ -15,7 +15,9 @@ The student is the user. Margaret is the fictional resident played by AI. Respec
 - [x] Evidence-linked reflection on communication, consent and dignity
 - [x] Loading/error/empty states, keyboard controls, reduced motion and responsive styles
 - [x] Scenario/API/provider-contract tests and build validation
-- [x] Desktop browser walkthrough of conversation, refusal, trainer support and reflection
+- [x] Original-theme desktop walkthrough of conversation, refusal, trainer support and reflection
+- [x] Graphite/amber frontend redesign and free UI resource/employer research
+- [ ] Rendered walkthrough of the redesigned interface (managed browser access blocked)
 - [x] One-page PDF note, Markdown source and reproducible note generator
 - [x] Three-minute demo script, README, environment template, Dockerfile and CI workflow
 
@@ -31,4 +33,4 @@ The student is the user. Margaret is the fictional resident played by AI. Respec
 
 ## Design record
 
-Hallmark's Dose direction informed the warm neutral surfaces, restrained teal controls, self-hosted Instrument Sans/Schibsted Grotesk and conversation-first app layout. No premium 21st component or authenticated MCP call is claimed. The initial page was tightened after desktop review to put the primary action earlier. Local backend/source tests and provider mocks do not prove live service behaviour. See docs/VERIFICATION.md for the current evidence and limits.
+The first draft used a cream/teal theme. Following user feedback and employer research, the implemented redesign uses graphite/amber, self-hosted Hedvig Letters Serif/Instrument Sans, a compact resident brief and an open transcript. No premium component or authenticated 21st.dev MCP call was used. Rendered review of this new theme remains pending because browser access was blocked. Local backend/source tests and provider mocks do not prove live service behaviour. See docs/VERIFICATION.md for the current evidence and limits.

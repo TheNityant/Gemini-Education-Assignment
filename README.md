@@ -97,6 +97,10 @@ Heuristics and an LLM cannot reliably recognise every distressed user or assess 
 - [Three-minute demo script](docs/DEMO_SCRIPT.md), to record after real-key validation
 - [Verification record](docs/VERIFICATION.md), separating automated/mocked checks from live checks
 - [Implementation plan](PLAN.md)
+- [Windows setup and exact key location](docs/LOCAL_SETUP_WINDOWS.md)
+- [Employer research and design rationale](docs/COMPANY_DESIGN_RESEARCH.md)
+- [Free UI resource catalogue](docs/UI_RESOURCES.md)
+- [Frontend redesign record](docs/FRONTEND_REDESIGN_PLAN.md)
 
 **Live provider acceptance and the final narrated voice demo need credentials and a suitable voice audition.** Offline behaviour and mocked adapter tests are not proof of a working live call. 21st.dev MCP is pending user authentication; this draft uses Hallmark and original implementation, not an authenticated 21st component. Typeface packages use their bundled open font licences; Lucide uses ISC. See [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 
