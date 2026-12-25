@@ -203,3 +203,19 @@ npm run dev
 The backend should print Reply provider: nebius and a tokenfactory Nebius host. The application never sends NEBIUS_API_KEY to AssemblyAI. Unknown provider names fail explicitly. No new subscription, billing plan or provider is activated. The diagnostic performs small potentially billable model requests using your existing account; the model-list command only retrieves the catalogue.
 
 Official provider references: https://docs.tokenfactory.nebius.com/quickstart and https://nebius.com/services/token-factory/nemotron .
+
+## The output still says provider assemblyai
+
+This confirms the active process is still using the old provider selection. Stop the app and edit the .env beside package.json. Replace the active LLM_PROVIDER line with nebius, remove the old LLM_MODEL line, and configure NEBIUS_API_KEY / NEBIUS_BASE_URL / NEBIUS_MODEL. Keep the AssemblyAI STT/TTS settings, PORT, SESSION_DB_PATH and applicable deployment settings. Avoid duplicate active provider lines.
+
+Run npm run config:check. It performs no provider call and prints only public settings, key-present booleans and names of settings that differ between the file and the process environment. The selected provider must be nebius before running model discovery or inference. Check envFileFound as well; a file saved as .env.txt will not be loaded as .env.
+
+Node's env-file loading does not replace an existing shell environment variable. If the check reports a conflicting provider/model setting, clear those non-secret overrides in the current PowerShell session:
+
+```powershell
+Remove-Item Env:LLM_PROVIDER,Env:LLM_MODEL,Env:NEBIUS_MODEL,Env:NEBIUS_BASE_URL -ErrorAction SilentlyContinue
+npm run config:check
+npm run models:llm
+```
+
+Only model IDs from the Token Factory result should be used for NEBIUS_MODEL. Names returned from the AssemblyAI catalogue are not interchangeable. Choose your desired Nemotron Lightning variant if it appears in the Token Factory list, preserving its exact spelling/case. Then diagnose and restart. SQLite's ExperimentalWarning is unrelated to the Gateway access rejection.

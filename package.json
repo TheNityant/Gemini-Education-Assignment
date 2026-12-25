@@ -9,7 +9,8 @@
     "test": "node --test test/*.test.js",
     "check": "npm test && npm run build",
     "diagnose:llm": "node --env-file-if-exists=.env scripts/diagnose-llm.mjs",
-    "models:llm": "node --env-file-if-exists=.env scripts/list-models.mjs"
+    "models:llm": "node --env-file-if-exists=.env scripts/list-models.mjs",
+    "config:check": "node --env-file-if-exists=.env scripts/check-config.mjs"
   },
   "keywords": [],
   "author": "",
