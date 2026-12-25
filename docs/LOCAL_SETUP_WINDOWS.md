@@ -77,7 +77,7 @@ Set-Location "$env:USERPROFILE\Projects\Gemini-Foundation-Assignment-"
 npx vite --host 127.0.0.1 --port 3000
 ```
 
-Open http://localhost:3000. Vite forwards `/api` requests to port 3001. SQLite is created automatically in `data`; no separate database service needs to be started.
+Open http://localhost:3000. Vite forwards `/api` requests to port 3001. With DATABASE_URL absent, SQLite is created automatically in `data`; no database service needs to be started locally. For Vercel/Supabase follow [cloud setup](VERCEL_SUPABASE.md).
 
 ## Pull later changes
 
@@ -256,3 +256,8 @@ This targets http://localhost:3000 through the frontend proxy. For another origi
 - Configuration differs: check the environment of the running backend rather than assuming a separate CLI process uses the same settings.
 
 This is API verification, not a rendered-browser/microphone/voice-quality test. The current startup log prints Reply adapter: lightning-schema-v1.
+
+
+## Vercel + Supabase deployment
+
+The selected cloud setup is one Vercel project for the frontend and API, with Supabase Postgres. Local SQLite remains a development fallback. Follow [VERCEL_SUPABASE.md](VERCEL_SUPABASE.md) for the schema, transaction-pooler URI, NODEJS_HELPERS=0, secret environment variables and acceptance checks. Do not copy your existing .env over the example or paste credentials into chat.

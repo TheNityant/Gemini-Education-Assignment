@@ -1,9 +1,9 @@
 import { createApp } from './app.js';
 import { configuration, replyAdapterVersion } from './providers.js';
-import { SQLiteSessionStore } from './session-store.js';
-const sessions = new SQLiteSessionStore(process.env.SESSION_DB_PATH || './data/sessions.sqlite');
-sessions.prune();
-const cleanup = setInterval(() => sessions.prune(), 60000);
+import { sessionStoreForEnvironment } from './runtime.js';
+const sessions = await sessionStoreForEnvironment();
+await sessions.prune();
+const cleanup = setInterval(() => Promise.resolve(sessions.prune()).catch(() => console.error('Session cleanup failed; check database health.')), 60000);
 cleanup.unref();
 const argument = name => { const index = process.argv.indexOf(name); return index >= 0 ? process.argv[index + 1] : undefined; };
 const port = Number(argument('--port') || process.env.PORT) || 3001;

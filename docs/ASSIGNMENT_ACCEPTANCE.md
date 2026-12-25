@@ -30,7 +30,7 @@ This is an interpretation of the supplied wording, not an assurance of a recruit
 | Word/length confusion | Explicit 6,000-character limit; no silent truncation, preserve over-limit drafts and show a warning. |
 | Chat time confused with timezone | Message time is +elapsed minutes:seconds; session timer is elapsed. Actual finish time is retained. |
 | Margaret ignores food and repeats shower refusal | Removed the live scripted pressure shortcut; persona follows the actual topic and keeps consent specific. Actual output quality remains a live-model acceptance item. |
-| Reopening/restarting loses session | Cookie-owned SQLite session, 30-minute lifetime, start-fresh control. Persistent deployment volume and one Node replica required. |
+| Reopening/restarting loses session | Cookie-owned Postgres session on Vercel, SQLite locally; 30-minute lifetime and start-fresh control. Database leases preserve coordination across cloud instances. |
 | New recording/voice callbacks after support pause | Epoch and ownership guards, release a late microphone grant, ignore stale permission denial and playback completion; covered in React DOM tests. |
 
 ## Provider resolution (current)

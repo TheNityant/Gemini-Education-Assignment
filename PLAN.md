@@ -6,7 +6,7 @@ The student is the user. Margaret is the fictional resident played by AI. Respec
 
 - [x] Node.js API and React/TypeScript responsive practice room
 - [x] Fixed character prompt, server-owned session history, 30 turns and 30-minute expiry
-- [x] SQLite session continuity across backend restarts (persistent volume required when hosted)
+- [x] Supabase Postgres continuity and cross-instance leases on Vercel; local SQLite fallback
 - [x] Appended recording segments, recoverable drafts, explicit character limits and provider diagnostics
 - [x] Respectful and forceful approaches, consent boundaries, apology/repair and name recall
 - [x] Distress interruption, explicit out-of-character handoff, manual pause that preempts inference
@@ -22,6 +22,8 @@ The student is the user. Margaret is the fictional resident played by AI. Respec
 - [ ] Rendered walkthrough of the redesigned interface (managed browser access blocked)
 - [x] One-page PDF note, Markdown source and reproducible note generator
 - [x] Three-minute demo script, README, environment template, Dockerfile and CI workflow
+- [x] Single Vercel API function, Supabase schema/migration and setup guide
+- [ ] Configure private Supabase/Vercel environment and verify the deployed voice path
 
 ## Before recruiter submission
 

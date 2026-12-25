@@ -1,36 +1,37 @@
 # Anonymous session continuity
 
-## Requirement and choice
+## Ownership
 
-A recruiter should be able to refresh or reopen the same browser and continue a short fictional exercise without creating an account. This is session continuity, not user identification. No IP address is used to recover conversations. The cookie is a randomly generated 256-bit bearer token, HttpOnly and SameSite=Strict; production also sets Secure.
+A private HttpOnly, SameSite=Strict cookie contains a random 256-bit bearer token. Production adds Secure. The server stores only its SHA-256 hash; the cookie contains no transcript. A new browser/profile or cleared cookie creates a separate session. This is anonymous continuity, not authenticated or cross-device identity. No IP address is used to recover a conversation.
 
-| Option | Continuity | Trade-off |
-| --- | --- | --- |
-| Cookie plus process memory (previous runtime) | Refresh/reopen within the 30-minute lifetime, while the same server process survives | A restart loses the server's conversation. A cookie alone does not contain the transcript. |
-| Cookie plus SQLite (implemented runtime) | Same-browser continuity across backend restarts, with a persistent database file | Small and free; one Node process/replica, writable persistent disk required. No extra account, key or database service. |
-| Shared Postgres/Redis plus distributed turn locks | Multi-replica/serverless continuity | More operational setup; appropriate if the prototype grows. Not implemented here. |
-| Authenticated user accounts | Explicit identity and potentially cross-device history | More data, retention, reset and authentication responsibilities. Not needed for the anonymous assignment demo. |
+## Storage selection
 
-Express's session documentation describes the same distinction between a session ID cookie and server-side data and warns against production memory stores: https://expressjs.com/en/resources/middleware/session/ . This project retains its existing small custom cookie/API design rather than adding express-session. Node's built-in SQLite API avoids a separate database dependency: https://nodejs.org/api/sqlite.html . Node 24 is the recommended runtime.
+| Environment | Storage and coordination |
+| --- | --- |
+| Vercel with DATABASE_URL | Supabase Postgres; short row-lock transactions, expiring distributed leases and shared rate limits |
+| Local Node without DATABASE_URL | SQLite with a single-process repository adapter |
+| Tests without a supplied store | Isolated in-memory Map |
 
-## Implemented behaviour
+Vercel fails closed if DATABASE_URL is missing; it never silently opens an ephemeral SQLite file. Supabase setup is in [VERCEL_SUPABASE.md](VERCEL_SUPABASE.md). SQLite hosting still requires a persistent disk and one process. Existing local sessions are not imported into a cloud database.
 
-- The runtime creates `SESSION_DB_PATH` (default `./data/sessions.sqlite`). The test app factory defaults to an isolated in-memory Map unless a store is explicitly supplied.
-- Only a hash of the bearer token is written to SQLite. Fictional messages, feedback, status, start/end timestamps and aggregate usage are saved after successful mutations. The database is not a store for API keys, recordings, voice bytes, pending promises or transient turn locks.
-- Reload with the same cookie resumes the original session, with a notice and **Start fresh** control. Clear deletes its active row and cookie. Starting again replaces the previous browser session.
-- The lifetime is 30 minutes from creation, without sliding extension; completed feedback has the same expiry. API requests and a once-per-minute runtime cleanup remove expired active rows. Expired cookies cannot restore the conversation.
-- Unsent drafts live separately in sessionStorage, scoped to the same session and browser tab. Segments append without truncation; over-limit drafts remain editable and cannot be sent until shortened. An invalid/finished session clears the draft when the app next handles its state.
-- A new browser/profile, private window, another device or cleared cookies starts separately. Anyone sharing a browser profile with its existing cookie could resume it; there is no authenticated recruiter identity.
-- The initial update cannot migrate an old server's unsaved Map. Start a fresh session once after installing this persistence change.
+## Stored data and lifetime
 
-## Deployment boundary
+Fictional dialogue, feedback, timestamps, status and aggregate provider usage persist for a 30-minute absolute session lifetime, without sliding extension. Postgres also stores coordination leases. API keys and audio are not stored in session rows. The private carefully schema is not exposed to browser roles; RLS is enabled. The server's database credential remains private.
 
-Mount the database directory on a persistent volume. An ephemeral container filesystem can survive a process restart yet disappear on redeployment; a volume is required for that latter case. Keep one Node replica because the turn locks and audio cache are process-local. Do not put this SQLite adapter on stateless function hosting or mount independent copies on several replicas and claim shared sessions.
+Reload resumes the cookie-owned session and offers Start fresh. Reset deletes the row and cookie; a new session replaces the browser's old one. Expired records are immediately inaccessible and physically pruned on subsequent API traffic. Standalone Node also runs a minute cleanup timer; Vercel does not rely on a background process. Supabase backups, journals and speech/model providers have separate retention. Clearing the active row is not forensic erasure from backups.
 
-The DB directory is created privately where supported and the database file uses owner-only permissions. Protect the host volume and backups. Clearing an active row is not a guarantee of forensic erasure from SQLite journals, snapshots or provider systems; those have separate retention controls. Only fictional data is permitted.
+Unsent drafts are separate tab-local sessionStorage, scoped by session creation/expiry. Recording segments append; failed sends and temporary restore failures preserve the draft. Finished, cleared or expired session handling removes the draft. Only invented details are permitted.
 
-Session continuity does not authorise paid API usage. Per-IP limits already exist; a broadly public demo still needs evaluator access control and a global budget before sharing. No public deployment was performed in this change.
+## Cross-instance coordination
 
-## Evidence
+Read/modify/write operations use SELECT FOR UPDATE inside short database transactions. No provider call or network wait holds a row lock or database connection. A turn/transcription lease reserves dialogue work before inference. The result commits only if the same unexpired lease still exists. Leases expire after three minutes if a function is interrupted. Speech leases are separate so voice preparation does not block the next turn; usage increments merge with the latest conversation.
 
-The SQLite/API regression test closes and reopens both server and store, then checks restored messages/feedback, cookie isolation, deletion after restart and expiry. It also checks hashed token storage and excludes audio/locks from the payload. The UI integration test uses the actual React composer with simulated recording and HTTP responses; no physical microphone or live provider success is claimed.
+Trainer pause bypasses the dialogue lease, switches status, builds feedback and invalidates all outstanding leases atomically. A late model/STT/speech result cannot overwrite that pause. Deletion or expiry likewise prevents a pending result from resurrecting a row. Failed provider calls release only their own lease and do not save an unsuccessful student turn.
+
+Rate-limit counters are shared in Postgres: 80 requests per normalized client address per fixed minute. Only a minute-specific hash is stored, with expiry; this is not tied to conversation identity. Capacity is bounded to 500 active records, with transactional coordination for session creation. These bounds are not a global provider spend cap or an authenticated evaluator gate.
+
+## Audio and evidence
+
+Recordings and buffered spoken replies are capped at 4 MiB to fit the default Vercel payload limits. No audio bytes or pending promises enter Postgres. Local SQLite sessions retain a two-clip transient cache. A cloud replay on another request/instance can resynthesize; the cost note does not guarantee free replay.
+
+The regression suite uses real local Postgres and two independent API stores to verify history/feedback continuity, cookie isolation, same-turn conflicts, provider failure recovery, pause/delete/orphan races, concurrent speech usage, expiry and shared rate limits. A separate handler test verifies rewritten API routing and raw audio bytes. Hosted Supabase connectivity, Vercel headers/runtime and actual microphone/audio acceptance remain deployment checks.

@@ -2,7 +2,7 @@
 
 ## Current result
 
-- `npm run check`: **37 tests passed**, TypeScript passed, Vite production build passed.
+- `npm run check` with a disposable TEST_DATABASE_URL: **41 tests passed, zero skipped**, TypeScript passed, Vite production build passed.
 - Static UI lint: **0 FAIL, 0 REFLEX, 0 WARN** across App.tsx/styles.css. This is a source check, not a rendered accessibility audit.
 - The applicant reports the live website now works with Nebius Token Factory and AssemblyAI. No real key is available in this workspace, so this is user-reported acceptance, not an independent provider audition or measured latency result.
 - The current one-page design note reflects the selected Nebius Lightning model and separate AssemblyAI speech services. Regenerated with `scripts/build-note.py`, confirmed one A4 page with `pdfinfo`, rendered with Poppler and visually inspected.
@@ -33,3 +33,11 @@ The interface is now a graphite recording console beside a paper transcript, wit
 ## Resolved historical blockers
 
 The original frontend-origin rejection was fixed by preserving Host through the Vite proxy. Lost recordings were fixed by appending segments to a recoverable tab draft. Session continuity was added with cookie-owned SQLite persistence. AssemblyAI Gateway model-access errors were resolved by configuring the applicant's actual Nebius provider. Lightning output failures were fixed with structured output, disabled thinking and validated final-answer handling. Provider diagnostics remain in the repo for future failures. These historical blockers should not be interpreted as current failures after the applicant's successful test.
+
+## Single-project Vercel + Supabase migration
+
+The migration adds a Node function entry, same-origin routing, private Postgres schema, a verified-TLS pool with Vercel lifecycle cleanup, async session operations and database-coordinated expiring leases. Local SQLite remains available when DATABASE_URL is absent; Vercel requires Postgres. Audio request/response caps are 4 MiB.
+
+A real local PostgreSQL 18.7 fixture was started for the integration run, without a cloud key. **41 tests passed, zero skipped**, followed by TypeScript and Vite production build. PostgreSQL tests exercise independent API instances, persisted state, token hashes, private payloads, concurrent-turn conflicts, failure rollback, trainer-pause and deletion races, orphan recovery, concurrent speech/history usage updates, expiry, feedback and shared rate counters. Handler tests cover rewritten paths, JSON, cookies, raw audio and safe configuration failures. CI now provisions PostgreSQL 17 for the same test suite. The production dependency audit reports zero vulnerabilities.
+
+These results establish local SQL/HTTP behaviour, not a successful hosted deployment. Supabase schema/credentials, Vercel NODEJS_HELPERS=0 and exact origin, Fluid Compute, platform routing, verified TLS and physical voice acceptance must still be configured and checked. The applicant's earlier live success predates this cloud storage migration. See VERCEL_SUPABASE.md for the concrete steps.

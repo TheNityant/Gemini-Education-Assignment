@@ -4,7 +4,7 @@ A student-facing care communication training prototype for Gemini Education. The
 
 ## Run locally
 
-Requires Node.js 22.13+; Node 24 is recommended and used for validation.
+Requires Node.js 24.x.
 
 ```sh
 npm ci
@@ -44,6 +44,12 @@ Microphone capture requires HTTPS or localhost and browser permission. Supported
 
 The interface pairs a graphite voice console with a paper-style transcript and collapsible resident brief. Spoken-language instructions guide natural delivery; exact vocal emotions are not controlled. See [voice scope and listening checks](docs/VOICE_DELIVERY.md) and [requirement review](docs/ASSIGNMENT_ACCEPTANCE.md).
 
+## Deploy frontend and backend together on Vercel
+
+Use the existing Vercel project with Supabase Postgres. Apply [database/schema.sql](database/schema.sql), add DATABASE_URL and the existing provider secrets to Vercel, set NODEJS_HELPERS=0, and redeploy. The root [vercel.json](vercel.json) routes `/api/...` to one Node function while Vercel serves `dist`. No separate backend project, Render service or Railway account is required.
+
+Follow [the exact Supabase/Vercel setup](docs/VERCEL_SUPABASE.md), including the transaction pooler, production origin, verified TLS and health check. Do not put database/provider credentials in VITE_ variables. A free Supabase project is usable within its quotas, but may pause after inactivity. Actual cloud acceptance still needs your private configuration.
+
 ## Build, verify, serve
 
 ```sh
@@ -80,8 +86,11 @@ flowchart TD
 ```
 
 - `server/scenario.js`: persona, transparent offline engine, distress/coercion checks, evidence-linked formative rubric
-- `server/providers.js`: AssemblyAI STT/TTS and Gateway/NVIDIA adapters, timeouts, validation, transcript cleanup
-- `server/session-store.js`: SQLite storage, hashed session tokens, transient audio/locks and expiry cleanup
+- `server/providers.js`: AssemblyAI STT/TTS and Nebius/Gateway/NVIDIA adapters, timeouts, validation, transcript cleanup
+- `server/session-store.js`: local SQLite fallback
+- `server/postgres-store.js`, `session-repository.js`: shared SQL sessions, atomic mutations and expiring cross-instance leases
+- `api/index.js`, `server/vercel-handler.js`: single-function Vercel API routing
+- `database/schema.sql`: private session and shared rate-limit schema
 - `server/app.js`: session ownership, expiry, limits, input validation, trainer preemption and API routes
 - `src/App.tsx`: voice lifecycle, transcript review, conversation, support, reflection and reset
 - `src/styles.css`, `tokens.css`: responsive, self-hosted typography and Hallmark-informed design
@@ -91,7 +100,7 @@ flowchart TD
 
 Opening the app again in the same browser within 30 minutes restores its cookie-owned session. A resume notice offers **Start fresh**; clearing deletes the active record and cookie. Separate browsers have separate sessions. Clearing cookies, using private browsing or changing device does not restore history. Expiry is measured from session creation, not extended on every visit. No IP address is used to identify the conversation; IPs are used only by the rate limiter.
 
-The runtime creates SQLite automatically. Mount `SESSION_DB_PATH` on a persistent, writable volume when deploying; a container's ephemeral filesystem will not preserve history across replacement/redeploy. Run **one Node replica** with this adapter because turn locks/audio caches are process-local. A fleet/serverless deployment needs a shared store and distributed locking. Backups and hosting controls require separate retention/access policies. This is anonymous session continuity, not authenticated identity or cross-device accounts.
+When DATABASE_URL is configured, the runtime uses Postgres with shared leases and rate limits. On Vercel it refuses to fall back to SQLite. Without DATABASE_URL, local development creates SQLite automatically. Mount `SESSION_DB_PATH` on a persistent, writable volume when deploying; a container's ephemeral filesystem will not preserve history across replacement/redeploy. Run **one Node replica** with this adapter because turn locks/audio caches are process-local. The Supabase adapter supplies the shared store and distributed coordination for serverless deployment. Backups and hosting controls require separate retention/access policies. This is anonymous session continuity, not authenticated identity or cross-device accounts.
 
 For Docker with persistent storage, use a named volume mounted at `/app/data` and keep `SESSION_DB_PATH=/app/data/sessions.sqlite`. The image creates that directory for its non-root user. Do not commit database files. Before sharing a publicly reachable paid demo, add evaluator access control and a global usage budget; session persistence does not prevent unauthorised API spending.
 
@@ -111,7 +120,7 @@ For Docker with persistent storage, use a named volume mounted at `/app/data` an
 
 ## Data, safety and limitations
 
-Only fictional data belongs here. No account is needed. A private HttpOnly cookie identifies this browser session; SQLite stores its fictional conversation, feedback and aggregate usage. Sessions expire after 30 minutes and are bounded to 30 turns; the runtime server persists them in `SESSION_DB_PATH` (default `./data/sessions.sqlite`). Two recent voice clips are cached in memory per session; audio and pending locks are not written to the database. An unsent draft is kept in sessionStorage in the same browser tab. Inbound audio is held transiently, then sent to AssemblyAI. Transcript deletion is attempted after success/error/timeout; provider policies and failed cleanup are separate from local reset. Expiry is pruned on API requests and once per minute by the runtime server. Clearing removes the active database row; filesystem snapshots, SQLite journals and provider copies have separate retention. Provider jobs already in flight may finish and incur charges after a pause/reset, but stale results cannot resume the role play.
+Only fictional data belongs here. No account is needed. A private HttpOnly cookie identifies this browser session; Supabase Postgres (cloud) or SQLite (local) stores fictional conversation, feedback and aggregate usage. Sessions expire after 30 minutes and are bounded to 30 turns; the runtime server persists them in `SESSION_DB_PATH` (default `./data/sessions.sqlite`). Two recent voice clips are cached in memory per session; audio and pending locks are not written to the database. An unsent draft is kept in sessionStorage in the same browser tab. Inbound audio is held transiently, then sent to AssemblyAI. Transcript deletion is attempted after success/error/timeout; provider policies and failed cleanup are separate from local reset. Expiry is pruned on API requests and once per minute by the runtime server. Clearing removes the active database row; filesystem snapshots, SQLite journals and provider copies have separate retention. Provider jobs already in flight may finish and incur charges after a pause/reset, but stale results cannot resume the role play.
 
 Heuristics and an LLM cannot reliably recognise every distressed user or assess clinical competence. The manual pause is always available. Reflection quotes real student messages but uses simple wording rules; it has false positives and negatives, no validated score, and no analysis of vocal prosody. The visible affect is a simulated character state, not emotion recognition. The API has session isolation, origin checks, size limits, bounded memory and per-IP rate limiting; it is a prototype, not a production care system.
 
