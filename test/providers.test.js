@@ -9,7 +9,7 @@ test('Gateway request carries the persona and complete ordered dialogue', async 
   let captured;
   stub(t, async (url, init) => { captured = { url, ...init, body: JSON.parse(init.body) }; return json({ choices: [{ message: { content: JSON.stringify({ mode: 'resident', reply: 'Could we wait?', affect: 'guarded' }) } }], usage: { prompt_tokens: 47, completion_tokens: 12 } }); });
   const result = await residentReply(configuration({ ASSEMBLYAI_API_KEY: 'fixture-key' }), { messages: [{ role: 'resident', text: 'Hello.' }, { role: 'student', text: 'My name is Alex.' }, { role: 'resident', text: 'Hello Alex.' }] }, 'Would you prefer to wait?');
-  assert.equal(captured.body.messages[0].role, 'system'); assert.equal(captured.body.messages.length, 5); assert.equal(captured.body.messages[2].content, 'My name is Alex.'); assert.equal(captured.headers.authorization, 'fixture-key'); assert.equal(result.usage.inputTokens, 47);
+  assert.equal(captured.body.messages[0].role, 'system'); assert.equal(captured.body.messages.length, 6); assert.equal(captured.body.messages[3].content, 'My name is Alex.'); assert.equal(captured.headers.authorization, 'fixture-key'); assert.equal(result.usage.inputTokens, 47);
 });
 test('invalid or reasoning-contaminated model output fails closed', async t => {
   let current;
@@ -50,4 +50,22 @@ test('TTS uses the documented WAV endpoint and rejects non-audio errors', async 
 test('NVIDIA uses its own key and Bearer scheme; credentials errors are redacted', async t => {
   stub(t, async (_url, init) => { assert.equal(init.headers.authorization, 'Bearer fake-nvidia'); return new Response('private provider internals', { status: 401 }); });
   await assert.rejects(residentReply(configuration({ LLM_PROVIDER: 'nvidia', NVIDIA_API_KEY: 'fake-nvidia' }), { messages: [] }, 'Hello'), /rejected its credentials/);
+});
+
+test('provider failures identify operation and HTTP status without leaking bodies or credentials', async t => {
+  const logs = [], original = console.error;
+  console.error = (...parts) => logs.push(parts.join(' '));
+  t.after(() => { console.error = original; });
+  stub(t, async () => new Response(JSON.stringify({ message: 'model confidential-model is not supported; private dialogue and secret-key' }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+  await assert.rejects(residentReply(configuration({ ASSEMBLYAI_API_KEY: 'secret-key' }), { messages: [] }, 'private dialogue'), e => {
+    assert.match(e.message, /Margaret’s reply failed.*HTTP 400/);
+    assert.match(e.message, /model or voice ID/);
+    assert.match(e.message, /Reference:/);
+    assert.doesNotMatch(e.message, /private dialogue|secret-key|confidential-model/);
+    return true;
+  });
+  assert.match(logs.join(' '), /upstreamStatus.*400/);
+  assert.doesNotMatch(logs.join(' '), /private dialogue|secret-key|confidential-model/);
+  globalThis.fetch = async () => new Response('private failure body', { status: 503 });
+  await assert.rejects(synthesize(configuration({ ASSEMBLYAI_API_KEY: 'secret-key' }), 'fictional text'), /Margaret’s voice failed.*HTTP 503/);
 });

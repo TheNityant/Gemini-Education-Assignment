@@ -10,8 +10,8 @@ import { opening, trainerMessage, message, signals, demoReply, feedback } from '
 import { configuration, ProviderError, residentReply, transcribe, synthesize } from './providers.js';
 
 const TTL = 30 * 60 * 1000;
-export function createApp({ config = configuration(), providers = { residentReply, transcribe, synthesize }, now = Date.now, rateLimitEnabled = true } = {}) {
-  const app = express(), sessions = new Map();
+export function createApp({ config = configuration(), providers = { residentReply, transcribe, synthesize }, now = Date.now, sessionStore = new Map(), rateLimitEnabled = true } = {}) {
+  const app = express(), sessions = sessionStore;
   const production = process.env.NODE_ENV === 'production';
   if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -24,12 +24,13 @@ export function createApp({ config = configuration(), providers = { residentRepl
       const expected = process.env.APP_ORIGIN || `${req.protocol}://${req.get('host')}`;
       if ((origin && origin !== expected) || req.get('sec-fetch-site') === 'cross-site') return res.status(403).json({ error: 'This request must come from the practice application.' });
     }
-    for (const [key, value] of sessions) if (now() - value.createdAt >= TTL) sessions.delete(key);
+    if (sessions.prune) sessions.prune(now());
+    else for (const [key, value] of sessions) if (now() - value.createdAt >= TTL) sessions.delete(key);
     next();
   });
   if (rateLimitEnabled) app.use('/api', rateLimit({ windowMs: 60000, limit: 80, standardHeaders: 'draft-8', legacyHeaders: false, handler: (_req, res) => res.status(429).json({ error: 'Too many requests. Please wait a minute and try again.' }) }));
-  app.use(express.json({ limit: '12kb' }));
-  const publicSession = s => ({ mode: s.mode, status: s.status, affect: s.affect, messages: s.messages, createdAt: s.createdAt, expiresAt: s.createdAt + TTL, feedback: s.feedback, usage: s.usage });
+  app.use(express.json({ limit: '32kb' }));
+  const publicSession = s => ({ mode: s.mode, status: s.status, affect: s.affect, messages: s.messages, createdAt: s.createdAt, expiresAt: s.createdAt + TTL, feedback: s.feedback, endedAt: s.endedAt, usage: s.usage });
   const find = (req, res, next) => {
     const s = sessions.get(req.cookies.margaret_session);
     if (!s) return res.status(401).json({ error: 'This practice has expired. Start a new session.' });
@@ -57,31 +58,33 @@ export function createApp({ config = configuration(), providers = { residentRepl
   app.get('/api/session', find, (req, res) => res.json(publicSession(req.session)));
   app.delete('/api/session', find, (req, res) => { sessions.delete(req.cookies.margaret_session); res.clearCookie('margaret_session', { path: '/', secure: production, sameSite: 'strict', httpOnly: true }); res.status(204).end(); });
   app.post('/api/turn', find, async (req, res) => {
-    const { text } = z.object({ text: z.string().trim().min(1).max(2000) }).strict().parse(req.body);
+    const { text } = z.object({ text: z.string().trim().min(1).max(6000) }).strict().parse(req.body);
     const s = req.session;
     await lock(s, async () => {
       active(s);
       if (s.messages.filter(m => m.role === 'student').length >= 30) throw new ProviderError('This practice has reached 30 turns. Finish to review your feedback.', 409);
       const distressed = signals(text).distress;
-      const response = distressed ? { mode: 'trainer', affect: 'guarded', reply: trainerMessage } : s.mode === 'demo' || signals(text).force ? demoReply(s, text) : await providers.residentReply(config, s, text);
+      const response = distressed ? { mode: 'trainer', affect: 'guarded', reply: trainerMessage } : s.mode === 'demo' ? demoReply(s, text) : await providers.residentReply(config, s, text);
       if (s.status !== 'active' || !sessions.has(req.cookies.margaret_session)) throw new ProviderError('This practice was paused or cleared while the reply was being prepared.', 409);
       const trainer = response.mode === 'trainer';
       s.messages.push(message('student', text), message(trainer ? 'trainer' : 'resident', trainer ? trainerMessage : response.reply));
       s.affect = response.affect;
       if (response.usage) { s.usage.inputTokens += response.usage.inputTokens; s.usage.outputTokens += response.usage.outputTokens; }
-      if (trainer) { s.status = 'trainer'; s.feedback = feedback(s); }
+      if (trainer) { s.status = 'trainer'; s.endedAt = now(); s.feedback = feedback(s); }
+      sessions.set(req.cookies.margaret_session, s);
       res.json(publicSession(s));
     });
   });
   app.post('/api/pause', find, (req, res) => {
     const s = req.session;
     // A wellbeing pause must preempt an in-flight provider request.
-    if (s.status === 'active') { s.status = 'trainer'; s.messages.push(message('trainer', trainerMessage)); s.feedback = feedback(s); }
+    if (s.status === 'active') { s.status = 'trainer'; s.endedAt = now(); s.messages.push(message('trainer', trainerMessage)); s.feedback = feedback(s); }
+    sessions.set(req.cookies.margaret_session, s);
     res.json(publicSession(s));
   });
   app.post('/api/finish', find, async (req, res) => {
     const s = req.session;
-    await lock(s, async () => { if (s.status === 'active') s.status = 'completed'; s.feedback ||= feedback(s); res.json(publicSession(s)); });
+    await lock(s, async () => { if (s.status === 'active') { s.status = 'completed'; s.endedAt = now(); } s.feedback ||= feedback(s); sessions.set(req.cookies.margaret_session, s); res.json(publicSession(s)); });
   });
   app.post('/api/transcribe', find, express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: '6mb' }), async (req, res) => {
     const s = req.session;
@@ -91,7 +94,7 @@ export function createApp({ config = configuration(), providers = { residentRepl
       if (!Buffer.isBuffer(req.body) || req.body.length < 300) throw new ProviderError('The recording was empty or unsupported. Please record again.', 422);
       const result = await providers.transcribe(config, req.body);
       if (s.status !== 'active' || !sessions.has(req.cookies.margaret_session)) throw new ProviderError('The exercise was paused or cleared during transcription.', 409);
-      s.usage.transcriptionSeconds += result.seconds;
+      s.usage.transcriptionSeconds += result.seconds; if (sessions.has(req.cookies.margaret_session)) sessions.set(req.cookies.margaret_session, s);
       res.json({ text: result.text });
     });
   });
@@ -106,7 +109,7 @@ export function createApp({ config = configuration(), providers = { residentRepl
       let pending = s.speechPending.get(messageId);
       if (!pending) {
         if (s.speechPending.size >= 2) throw new ProviderError('A voice reply is still being prepared. Please wait or continue by typing.', 409);
-        pending = providers.synthesize(config, m.text).then(result => { s.usage.speechCharacters += result.characters; s.audio.set(messageId, result.bytes); if (s.audio.size > 2) s.audio.delete(s.audio.keys().next().value); return result.bytes; }).finally(() => s.speechPending.delete(messageId));
+        pending = providers.synthesize(config, m.text).then(result => { s.usage.speechCharacters += result.characters; if (sessions.has(req.cookies.margaret_session)) sessions.set(req.cookies.margaret_session, s); s.audio.set(messageId, result.bytes); if (s.audio.size > 2) s.audio.delete(s.audio.keys().next().value); return result.bytes; }).finally(() => s.speechPending.delete(messageId));
         s.speechPending.set(messageId, pending);
       }
       audio = await pending;

@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
-import { persona } from './scenario.js';
+import { randomUUID } from 'node:crypto';
+import { persona, signals } from './scenario.js';
 
 export class ProviderError extends Error { constructor(message, status = 502) { super(message); this.status = status; } }
 export function configuration(env = process.env) {
@@ -16,11 +17,33 @@ export function configuration(env = process.env) {
   };
 }
 
+function providerFailure(url, status, category = '') {
+  const operation = url.includes('llmgw.') || url.includes('integrate.api.nvidia.com') ? 'Margaret’s reply' : url.includes('tts.') ? 'Margaret’s voice' : 'Speech transcription';
+  const reference = randomUUID();
+  const hint = category === 'context_limit' ? 'The model context limit was reached. Finish this session and start a new one.'
+    : category === 'invalid_model' || status === 404 ? 'Check the configured model or voice ID and its availability in your provider account.'
+    : status === 401 || status === 403 ? 'The provider rejected its credentials or account access. Check the server configuration.'
+    : status === 402 ? 'The provider requires credits or billing access. Check the provider dashboard.'
+    : status === 429 ? 'The provider is busy or its credit limit was reached. Please try again shortly.'
+    : status === 400 || status === 422 ? 'The provider rejected the request format or configuration. Check the model/voice settings and the reference in the backend log.'
+    : status === 0 ? 'The service did not respond. Check the server connection and try again.'
+    : 'The provider could not complete this request. Please try again.';
+  const error = new ProviderError(`${operation} failed${status ? ` (provider HTTP ${status})` : ''}. ${hint} Reference: ${reference}.`, status === 0 ? 504 : 502);
+  // Deliberately exclude provider bodies, request headers, audio and dialogue.
+  console.error('[provider_failure]', JSON.stringify({ reference, operation, providerHost: new URL(url).hostname, upstreamStatus: status || null, category: category || 'request_failed' }));
+  return error;
+}
 async function checkedFetch(url, options, timeout = 25000) {
   let response;
   try { response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) }); }
-  catch { throw new ProviderError('The voice or AI service did not respond. Please retry, or continue by typing.', 504); }
-  if (!response.ok) throw new ProviderError(response.status === 401 || response.status === 403 ? 'The provider rejected its credentials or account access. Check the server configuration.' : response.status === 429 ? 'The provider is busy or its credit limit was reached. Please try again shortly.' : 'The provider could not complete this request. Please try again.');
+  catch { throw providerFailure(url, 0); }
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null);
+    // Inspect only to select a fixed error category; never display/log raw text.
+    const description = [detail?.message, detail?.error?.message, typeof detail?.error === 'string' ? detail.error : '', ...(Array.isArray(detail?.metadata?.errors) ? detail.metadata.errors : [])].filter(x => typeof x === 'string').join(' ');
+    const category = /context.{0,40}(?:limit|length)|maximum context/i.test(description) ? 'context_limit' : /model.{0,80}(?:not supported|not found|unknown|invalid|unavailable)/i.test(description) ? 'invalid_model' : '';
+    throw providerFailure(url, response.status, category);
+  }
   return response;
 }
 
@@ -28,7 +51,7 @@ const replySchema = z.object({ mode: z.enum(['resident', 'trainer']), affect: z.
 export async function residentReply(config, session, text) {
   const body = {
     model: config.model,
-    messages: [{ role: 'system', content: config.model.includes('nemotron') ? `${persona}\n/no_think` : persona }, ...session.messages.map(m => ({ role: m.role === 'student' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: text }],
+    messages: [{ role: 'system', content: `${persona}${config.model.includes('nemotron') ? '\n/no_think' : ''}${signals(text).force ? '\nThe latest turn may contain pressure. Respond to its actual subject, remain guarded, and preserve your choice; do not agree merely because the student insists.' : ''}` }, { role: 'user', content: 'Begin the fictional practice conversation as Margaret. The assistant turns below are what you have already said.' }, ...session.messages.map(m => ({ role: m.role === 'student' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: text }],
     max_tokens: 600, temperature: 0.55,
   };
   const response = await checkedFetch(config.llmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: config.llmProvider === 'nvidia' ? `Bearer ${config.llmKey}` : config.llmKey }, body: JSON.stringify(body) });
@@ -58,7 +81,7 @@ export async function transcribe(config, bytes, onCreated = () => {}) {
       if (result.status === 'error') throw new ProviderError('The recording could not be transcribed. Please record again or type your message.');
       if (result.status === 'completed') {
         if (!result.text?.trim()) throw new ProviderError('No speech was detected. Try again closer to the microphone.', 422);
-        if (result.text.length > 2000) throw new ProviderError('The recording was too long. Please use a shorter turn.', 422);
+        if (result.text.length > 6000) throw new ProviderError('The recording exceeds 6,000 characters. Please use a shorter turn.', 422);
         return { text: result.text, seconds: result.audio_duration || 0 };
       }
       await delay(800);

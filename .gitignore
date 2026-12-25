@@ -8,3 +8,8 @@ test-results/
 .hallmark/screens/
 *.log
 .DS_Store
+
+data/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm

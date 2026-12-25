@@ -6,6 +6,8 @@ The student is the user. Margaret is the fictional resident played by AI. Respec
 
 - [x] Node.js API and React/TypeScript responsive practice room
 - [x] Fixed character prompt, server-owned session history, 30 turns and 30-minute expiry
+- [x] SQLite session continuity across backend restarts (persistent volume required when hosted)
+- [x] Appended recording segments, recoverable drafts, explicit character limits and provider diagnostics
 - [x] Respectful and forceful approaches, consent boundaries, apology/repair and name recall
 - [x] Distress interruption, explicit out-of-character handoff, manual pause that preempts inference
 - [x] AssemblyAI recording/transcription adapter and editable transcript workflow

@@ -28,24 +28,45 @@ export default function App() {
   const [speechLoading, setSpeechLoading] = useState('');
   const [guide, setGuide] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [restored, setRestored] = useState(false);
   const [booting, setBooting] = useState(true);
   const recorder = useRef<MediaRecorder | null>(null), stream = useRef<MediaStream | null>(null), recordStarted = useRef(0), discardRecording = useRef(false);
   const audio = useRef<HTMLAudioElement | null>(null), audioUrl = useRef(''), audioRequest = useRef<AbortController | null>(null);
   const epoch = useRef(0);
   const transcriptEnd = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), guideDialog = useRef<HTMLDialogElement>(null), resetDialog = useRef<HTMLDialogElement>(null);
   const active = session?.status === 'active';
-  const blocked = Boolean(busy || speechLoading);
+  const blocked = Boolean(busy);
+  const draftTooLong = text.length > 6000;
+  const draftSession = useRef<number | null>(null);
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([api<Config>('config', undefined, 'GET'), fetch('/api/session').then(r => r.ok ? r.json() : null)]).then(([c, s]) => { if (mounted) { setConfig(c); setMode(c.liveAvailable ? 'live' : 'demo'); setSession(s); if (s?.feedback) setView('reflection'); } }).catch(e => mounted && setError(e.message)).finally(() => mounted && setBooting(false));
+    Promise.all([api<Config>('config', undefined, 'GET'), fetch('/api/session').then(r => r.ok ? r.json() : null)]).then(([c, s]) => { if (mounted) { setConfig(c); setMode(c.liveAvailable ? 'live' : 'demo'); setSession(s); setRestored(Boolean(s)); if (s?.feedback) setView('reflection'); } }).catch(e => mounted && setError(e.message)).finally(() => mounted && setBooting(false));
     return () => { mounted = false; };
   }, []);
+  // Keep one unsent fictional draft per active session, including across reloads.
+  useEffect(() => {
+    if (booting) return;
+    if (!session) { draftSession.current = null; try { sessionStorage.removeItem('carefully-draft'); } catch { /* Storage is optional. */ } return; }
+    const key = 'carefully-draft';
+    if (draftSession.current !== session.createdAt) {
+      draftSession.current = session.createdAt;
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
+        if (saved?.createdAt === session.createdAt && saved.expiresAt > Date.now() && typeof saved.text === 'string') { setText(saved.text); return; }
+      } catch { /* Storage is optional; recording still works without it. */ }
+    }
+    try {
+      if (active && text) sessionStorage.setItem(key, JSON.stringify({ createdAt: session.createdAt, expiresAt: session.expiresAt, text }));
+      else sessionStorage.removeItem(key);
+    } catch { /* Private browsing/storage limits must not block sending. */ }
+  }, [booting, session?.createdAt, active, text]);
+
   useEffect(() => { const panel = transcriptEnd.current?.parentElement; if (panel) panel.scrollTo({ top: panel.scrollHeight, behavior: 'instant' }); }, [session?.messages.length, busy]);
   useEffect(() => {
     if (!session) return;
-    if (!active) { setElapsed(Math.max(0, (session.messages.at(-1)!.at - session.createdAt) / 1000)); return; }
-    const tick = () => { setElapsed((Date.now() - session.createdAt) / 1000); if (Date.now() >= session.expiresAt) { epoch.current++; stopAudio(); discardRecording.current = true; recorder.current?.state === 'recording' && recorder.current.stop(); setSession(null); setBusy(''); setText(''); setView('practice'); setError('Your 30-minute practice expired. Start a new session.'); } };
+    if (!active) { setElapsed(Math.max(0, ((session.endedAt ?? session.messages.at(-1)!.at) - session.createdAt) / 1000)); return; }
+    const tick = () => { setElapsed(Math.max(0, (Date.now() - session.createdAt) / 1000)); if (Date.now() >= session.expiresAt) { epoch.current++; stopAudio(); discardRecording.current = true; recorder.current?.state === 'recording' && recorder.current.stop(); setSession(null); setBusy(''); setText(''); setView('practice'); setError('Your 30-minute practice expired. Start a new session.'); } };
     tick(); const id = window.setInterval(tick, 1000); return () => window.clearInterval(id);
   }, [session?.createdAt, active]);
   useEffect(() => {
@@ -91,11 +112,12 @@ export default function App() {
   async function start() {
     if (!consent) { setError('Please confirm that you will use fictional details only.'); return; }
     epoch.current++; setBusy('Opening the practice room'); setError('');
-    try { const s = await api<Session>('session', { mode }); setSession(s); setView('practice'); setText(''); setElapsed(0); if (s.mode === 'live' && config?.voiceAvailable && autoVoice) void speak(s.messages[0].id); }
+    try { const s = await api<Session>('session', { mode }); setSession(s); setRestored(false); setView('practice'); setText(''); setElapsed(0); if (s.mode === 'live' && config?.voiceAvailable && autoVoice) void speak(s.messages[0].id); }
     catch (e) { reportError(e); } finally { setBusy(''); }
   }
   async function send() {
     if (!text.trim() || blocked || recording) return;
+    if (draftTooLong) { setError('Your draft is over 6,000 characters. Shorten it or send it in smaller turns; your draft is preserved.'); return; }
     const turnEpoch = epoch.current;
     stopAudio(); setBusy('Margaret is considering your words'); setError('');
     try { const s = await api<Session>('turn', { text: text.trim() }); if (turnEpoch !== epoch.current) return; setSession(s); setText(''); if (s.mode === 'live' && config?.voiceAvailable && autoVoice) void speak(s.messages.at(-1)!.id); if (s.status === 'trainer') input.current?.blur(); }
@@ -110,7 +132,7 @@ export default function App() {
   }
   async function reset() {
     epoch.current++; stopAudio(); setBusy('Clearing this session'); setError('');
-    try { await api('session', undefined, 'DELETE'); setSession(null); setText(''); setElapsed(0); setView('practice'); setConsent(false); setConfirmReset(false); }
+    try { await api('session', undefined, 'DELETE'); setSession(null); setRestored(false); setText(''); setElapsed(0); setView('practice'); setConsent(false); setConfirmReset(false); }
     catch (e) { reportError(e); setConfirmReset(false); } finally { setBusy(''); }
   }
   async function record() {
@@ -136,7 +158,7 @@ export default function App() {
           const response = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': rec.mimeType }, body: blob });
           const result = await response.json(); if (!response.ok) throw new Error(result.error);
           if (recordingEpoch !== epoch.current) return;
-          setText(result.text); input.current?.focus();
+          setText(previous => [previous.trimEnd(), result.text.trim()].filter(Boolean).join('\n')); input.current?.focus();
         } catch (e) { if (recordingEpoch === epoch.current) setError((e as Error).message); } finally { if (recordingEpoch === epoch.current) setBusy(''); }
       };
       rec.start(); recordStarted.current = Date.now(); setRecordedSeconds(0); setRecording(true);
@@ -158,7 +180,8 @@ export default function App() {
     </div></header>
     <main id="main" className="container">
       <div className="page-heading"><div><div className="breadcrumb"><BookOpen size={15} /> Communication practice <span>/</span> Personal care</div><h1>Practise with Margaret.</h1><p>A personal-care conversation. Listen carefully. Let her choose.</p></div><span className="fiction-badge"><ShieldCheck size={16} /> Fictional scenario</span></div>
-      <div className="workspace-header"><div className="tabs" aria-label="Session views"><button aria-current={view === 'practice' ? 'page' : undefined} onClick={() => setView('practice')}><MessageCircle size={17} /> Practice room</button><button disabled={!session?.feedback} aria-current={view === 'reflection' ? 'page' : undefined} onClick={() => setView('reflection')}><CheckCheck size={17} /> Your reflection</button></div><div className="session-time"><Clock3 size={15} /><span>{duration(elapsed)}</span><span className="time-label">Session time</span></div></div>
+      <div className="workspace-header"><div className="tabs" aria-label="Session views"><button aria-current={view === 'practice' ? 'page' : undefined} onClick={() => setView('practice')}><MessageCircle size={17} /> Practice room</button><button disabled={!session?.feedback} aria-current={view === 'reflection' ? 'page' : undefined} onClick={() => setView('reflection')}><CheckCheck size={17} /> Your reflection</button></div><div className="session-time"><Clock3 size={15} /><span title="Elapsed session time in minutes and seconds">{duration(elapsed)}</span><span className="time-label">Elapsed · min:sec</span></div></div>
+      {restored && session && <div className="resume-banner"><p>Resumed this browser’s session. It expires 30 minutes after it began.</p><button className="text-button" disabled={Boolean(busy) || recording} onClick={() => setConfirmReset(true)}><RotateCcw size={15} /> Start fresh</button></div>}
       {error && <div className="error-banner" role="alert"><span>{error}</span><button aria-label="Dismiss error" className="icon-button" onClick={() => setError('')}><X size={18} /></button></div>}
       <div className="workspace">
         <aside className="resident-panel" aria-label="About Margaret">
@@ -182,17 +205,17 @@ export default function App() {
             <button className="primary-button start-button" aria-busy={Boolean(busy)} disabled={Boolean(busy) || !config} onClick={() => void start()}>{busy ? <LoaderCircle className="spin" size={19} /> : <Mic size={19} />}{busy ? 'Starting practice…' : 'Begin conversation'}<ArrowRight size={18} /></button><p className="start-note"><LockKeyhole size={13} /> No account needed. You can pause at any time.</p>
           </div> : <>
             <div className="conversation-header"><div className="conversation-title"><h2>{session.status === 'trainer' ? 'Let’s take a pause.' : 'You and Margaret'}</h2><p>{session.status === 'trainer' ? 'Out of character: trainer support' : session.mode === 'demo' ? 'Offline walkthrough, scripted replies' : 'A private practice conversation'}</p></div><span className={`affect affect-${session.affect}`}>{session.status === 'completed' ? 'Session complete' : session.status === 'trainer' ? 'Paused' : { guarded: 'Feeling hesitant', settling: 'Taking her time', heard: 'Feeling heard' }[session.affect]}</span></div>
-            <div className="transcript" role="log" aria-label="Conversation transcript" aria-live="polite" aria-relevant="additions text">{session.messages.map(m => <div key={m.id} className={`message message-${m.role}`}><span className="message-avatar" aria-hidden="true">{m.role === 'student' ? 'Y' : m.role === 'trainer' ? <ShieldCheck size={17} /> : 'M'}</span><div className="message-content"><div className="message-meta"><strong>{m.role === 'student' ? 'You' : m.role === 'trainer' ? 'Practice support' : 'Margaret'}</strong><time dateTime={new Date(m.at).toISOString()}>{duration(Math.max(0, (m.at - session.createdAt) / 1000))}</time></div><p>{m.text}</p>{m.role !== 'student' && session.mode === 'live' && config?.voiceAvailable && <button className="play-button" disabled={Boolean(busy) || (Boolean(speechLoading) && speechLoading !== m.id)} onClick={() => playingId === m.id || speechLoading === m.id ? stopAudio() : void speak(m.id)} aria-label={playingId === m.id ? 'Stop playback' : `Play ${m.role === 'trainer' ? 'support message' : 'Margaret’s reply'}`}>{speechLoading === m.id ? <LoaderCircle className="spin" size={14} /> : playingId === m.id ? <Square size={13} /> : <Volume2 size={14} />}{speechLoading === m.id ? 'Preparing voice' : playingId === m.id ? 'Stop' : 'Listen'}</button>}</div></div>)}{busy === 'Margaret is considering your words' && <div className="thinking" role="status"><LoaderCircle className="spin" size={16} /> Margaret is taking a moment…</div>}<div ref={transcriptEnd} /></div>
+            <div className="transcript" role="log" aria-label="Conversation transcript" aria-live="polite" aria-relevant="additions text">{session.messages.map(m => <div key={m.id} className={`message message-${m.role}`}><span className="message-avatar" aria-hidden="true">{m.role === 'student' ? 'Y' : m.role === 'trainer' ? <ShieldCheck size={17} /> : 'M'}</span><div className="message-content"><div className="message-meta"><strong>{m.role === 'student' ? 'You' : m.role === 'trainer' ? 'Practice support' : 'Margaret'}</strong><time dateTime={new Date(m.at).toISOString()} title="Time since this session began (minutes:seconds)">+{duration(Math.max(0, (m.at - session.createdAt) / 1000))}</time></div><p>{m.text}</p>{m.role !== 'student' && session.mode === 'live' && config?.voiceAvailable && <button className="play-button" disabled={Boolean(busy) || (Boolean(speechLoading) && speechLoading !== m.id)} onClick={() => playingId === m.id || speechLoading === m.id ? stopAudio() : void speak(m.id)} aria-label={playingId === m.id ? 'Stop playback' : `Play ${m.role === 'trainer' ? 'support message' : 'Margaret’s reply'}`}>{speechLoading === m.id ? <LoaderCircle className="spin" size={14} /> : playingId === m.id ? <Square size={13} /> : <Volume2 size={14} />}{speechLoading === m.id ? 'Preparing voice' : playingId === m.id ? 'Stop' : 'Listen'}</button>}</div></div>)}{busy === 'Margaret is considering your words' && <div className="thinking" role="status"><LoaderCircle className="spin" size={16} /> Margaret is taking a moment…</div>}<div ref={transcriptEnd} /></div>
             {session.status === 'trainer' ? <div className="trainer-panel"><ShieldCheck size={22} /><div><h3>Your wellbeing comes first.</h3><p>Contact your real trainer or supervisor. This prototype cannot notify them for you.</p><button className="secondary-button" disabled={blocked} onClick={() => setView('reflection')}>Review this session <ArrowRight size={16} /></button></div></div> : session.status === 'completed' ? <div className="session-ended"><p>This conversation has ended.</p><button className="primary-button" onClick={() => setView('reflection')}>View your reflection <ArrowRight size={17} /></button></div> : <div className="composer">
               <div className="composer-status" role="status"><span>{recording ? <Mic size={15} /> : playingId ? <AudioLines size={15} /> : <MessageCircle size={15} />}{status}{recording && ` (${duration(recordedSeconds)} / 00:45)`}</span>{(playingId || speechLoading) && <button className="text-button" onClick={stopAudio}><Square size={13} /> Stop voice</button>}</div>
-              <label htmlFor="student-message">Your words to Margaret</label><textarea ref={input} id="student-message" value={text} onChange={e => setText(e.target.value)} placeholder="Hello Margaret, my name is…" maxLength={2000} disabled={Boolean(busy) || recording} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void send(); } }} />
-              <div className="composer-actions"><button className={`secondary-button mic-button ${recording ? 'is-recording' : ''}`} disabled={Boolean(busy) || Boolean(speechLoading) || session.mode !== 'live' || !config?.voiceAvailable} onClick={() => void record()} title={session.mode === 'demo' ? 'Microphone is available in live practice' : undefined}>{recording ? <Square size={17} /> : <Mic size={17} />}{recording ? 'Stop recording' : 'Record a message'}</button><span className="character-count">{text.length}/2000</span><button className="primary-button send-button" aria-busy={busy === 'Margaret is considering your words'} disabled={blocked || recording || !text.trim()} onClick={() => void send()}><Send size={17} /> Send</button></div><p className="composer-hint">{busy || (recording ? 'Press stop when you finish. Review the transcript before sending.' : 'Record, review, then send. Ctrl / ⌘ + Enter also sends.')}</p>
+              <label htmlFor="student-message">Your words to Margaret</label><textarea ref={input} id="student-message" value={text} onChange={e => setText(e.target.value)} placeholder="Hello Margaret, my name is…" aria-describedby="draft-help" aria-invalid={draftTooLong} disabled={Boolean(busy) || recording} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void send(); } }} />
+              <div className="composer-actions"><button className={`secondary-button mic-button ${recording ? 'is-recording' : ''}`} disabled={Boolean(busy) || session.mode !== 'live' || !config?.voiceAvailable} onClick={() => void record()} title={session.mode === 'demo' ? 'Microphone is available in live practice' : undefined}>{recording ? <Square size={17} /> : <Mic size={17} />}{recording ? 'Stop recording' : text.trim() ? 'Add recording' : 'Record a message'}</button><span className="character-count">{text.length.toLocaleString()}/6,000 characters</span><button className="primary-button send-button" aria-busy={busy === 'Margaret is considering your words'} disabled={blocked || recording || !text.trim() || draftTooLong} onClick={() => void send()}><Send size={17} /> Send</button></div><p id="draft-help" className="composer-hint" role={draftTooLong ? 'alert' : undefined}>{draftTooLong ? 'Over 6,000 characters. Shorten your draft before sending; nothing has been removed.' : busy || (recording ? 'Press stop when you finish. Review the transcript before sending.' : 'New recordings add to this draft. Review, then send. Ctrl / ⌘ + Enter also sends.')}</p>
             </div>}
           </>}
         </section>
       </div>
       <div className="bottom-bar"><div><ShieldCheck size={16} /><span>Practice, not a clinical assessment.</span></div>{session ? <div className="session-controls">{active ? <><label className="checkbox-label auto-voice"><input type="checkbox" checked={autoVoice} onChange={e => { setAutoVoice(e.target.checked); if (!e.target.checked) stopAudio(); }} disabled={session.mode === 'demo'} /> Spoken replies</label><button className="text-button" disabled={busy === 'Pausing the exercise'} onClick={() => void finish(true)}><Pause size={16} /> Pause & seek trainer</button><button className="secondary-button" disabled={Boolean(busy) || recording} onClick={() => void finish()}>Finish & reflect <ArrowRight size={16} /></button></> : <button className="text-button" disabled={blocked} onClick={() => setConfirmReset(true)}><RotateCcw size={16} /> Clear & start again</button>}</div> : <span className="gentle-note">Respecting “no” is a good outcome.</span>}</div>
-      <details className="practice-notes"><summary><ChevronDown size={16} /> A few things to keep in mind</summary><div><p>Margaret is fictional. Never enter real student or resident information. You may end the exercise at any point.</p><p>Session memory expires after 30 minutes and is lost if the server restarts. Clearing a session removes its local server memory. Providers have their own retention policies.</p><p>Distress detection and reflection prompts can miss nuance. Use the trainer pause whenever you need support. No trainer is contacted automatically.</p></div></details>
+      <details className="practice-notes"><summary><ChevronDown size={16} /> A few things to keep in mind</summary><div><p>Margaret is fictional. Never enter real student or resident information. You may end the exercise at any point.</p><p>Session memory expires after 30 minutes. The server stores fictional conversation text and feedback in a local database; a private browser cookie lets you resume. Clearing removes the active record. Voice clips are not saved to the database. Providers have their own retention policies. An unsent draft is kept in this browser tab until you send it, clear or finish the session, or it expires.</p><p>Distress detection and reflection prompts can miss nuance. Use the trainer pause whenever you need support. No trainer is contacted automatically.</p></div></details>
       <footer><span>carefully</span><span>Fictional resident. Real communication practice.</span></footer>
     </main>
     <dialog ref={guideDialog} className="dialog" aria-labelledby="guide-title" onCancel={() => setGuide(false)} onClick={e => { if (e.target === e.currentTarget) setGuide(false); }}><div className="dialog-heading"><h2 id="guide-title">Your practice guide</h2><button className="icon-button" aria-label="Close guide" onClick={() => setGuide(false)}><X size={20} /></button></div><p>You are the student. The AI plays Margaret, a fictional resident who is unsure about having a shower.</p><ul><li>Introduce yourself and ask what is worrying her.</li><li>Offer choices, explain gently, and ask permission.</li><li>Accept a refusal. Persuading her is not a score.</li><li>If you feel distressed, pause and speak with your trainer.</li></ul><p>In live practice, press record, speak, stop, then check and send the transcript. Margaret’s reply is spoken and shown in text. Headphones help prevent feedback.</p><p>Offline practice is a scripted text walkthrough; it does not test the live voice or model services.</p><button className="primary-button" onClick={() => setGuide(false)}>Back to practice</button></dialog>

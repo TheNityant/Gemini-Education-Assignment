@@ -33,3 +33,12 @@
 ## Local-origin regression fix
 
 The shorthand Vite proxy enabled Host rewriting, so a browser Origin on the frontend port did not match the backend's derived expected origin. The proxy now explicitly uses `changeOrigin: false`. A regression test starts a real Vite proxy and API, sends browser-style Origin headers, completes a scripted session/turn/finish, and confirms an unrelated Origin still receives 403. This test makes no provider calls. Current suite: 22 tests; the live-provider and rendered-review limitations above still apply.
+
+
+## Draft, context, diagnostics and durable-session regression pass
+
+Added an actual React DOM integration test (jsdom; simulated MediaRecorder and HTTP responses). It exercises typed text plus two appended recordings, a failed transcription, same-session draft restoration after remount, failed-send preservation, successful retry, sending/recording while speech is pending, and an over-limit draft without truncation. This is not a physical-microphone or rendered-browser check.
+
+A SQLite/API integration test closes and reopens the server/store and verifies retained dialogue/feedback, cookie isolation, reset deletion, expiry, hashed token storage and exclusion of audio/locks. Live food-pressure routing is tested with a mock model; food/tea examples are also checked in the offline engine. These verify code paths, not the live model's conversational quality. Provider HTTP-error tests verify stage/status/reference diagnostics without leaking response bodies or keys. Final run: **27 tests passed**, TypeScript and Vite production build passed; static UI lint 0 failures/reflexes/warnings. The regenerated design note is one A4 page, rendered and visually inspected.
+
+The exact cause of the user's earlier generic provider error remains unconfirmed without a new status/reference or real account access. No live-call success is inferred from the mocked checks.

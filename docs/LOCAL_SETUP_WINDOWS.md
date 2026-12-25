@@ -1,6 +1,6 @@
 # Local setup - Windows PowerShell
 
-Requires Git and Node.js 22 or newer. Node.js 24 was used for validation. Use fictional conversation details only.
+Requires Git and Node.js 22.13 or newer (24 recommended). Node.js 24 was used for validation. Use fictional conversation details only.
 
 ## First clone
 
@@ -75,7 +75,7 @@ Set-Location "$env:USERPROFILE\Projects\Gemini-Foundation-Assignment-"
 npx vite --host 127.0.0.1 --port 3000
 ```
 
-Open http://localhost:3000. Vite forwards `/api` requests to port 3001. There is no database to start.
+Open http://localhost:3000. Vite forwards `/api` requests to port 3001. SQLite is created automatically in `data`; no separate database service needs to be started.
 
 ## Pull later changes
 
@@ -130,3 +130,17 @@ Open the exact frontend URL printed by Vite. The fixed proxy preserves Host; it 
 If `.env` already contains `APP_ORIGIN`, it must match your browser's exact origin, without a trailing slash. For example, `APP_ORIGIN=http://localhost:3000` matches that URL, but not `http://127.0.0.1:3000` or port 3002. You can remove an old APP_ORIGIN override for normal local development with the fixed proxy. Restart after changing `.env`.
 
 To begin speaking: select live practice, confirm fictional details only and press Begin conversation. After Margaret's opening, press Record a message, allow the microphone, speak, press Stop recording, review the transcript and press Send. Check Spoken replies to hear her response.
+
+## Recording, draft and provider diagnostics
+
+Record, stop and review; **Add recording** appends another segment to the same typed/recorded draft. The limit is 6,000 characters, not words. Over-limit drafts are preserved with a warning. Failed sends keep the draft; a reload restores it in the same tab while its session remains valid.
+
+Times such as `+01:51` are elapsed minutes:seconds since session start, not a clock or timezone. Refreshing does not restart the session timer.
+
+Provider errors now name the failing stage (reply, voice or transcription), upstream HTTP status and a reference. The backend prints the matching reference/status/category without the key, raw provider body, audio or dialogue. Send the status/reference when requesting help. HTTP 400/422 indicates a rejected request/configuration, 401/403 credentials or access, 402 billing, 429 rate/credit limits, and 5xx provider failure. These status categories do not establish the cause of a past unlogged error.
+
+Keep your real `ASSEMBLYAI_API_KEY` and verify `LLM_PROVIDER=assemblyai` and `LLM_MODEL=nemotron-nano-9b-v2`; adding other settings must not replace or blank the key. Restart after changing `.env`.
+
+## Session persistence
+
+The server creates `./data/sessions.sqlite` automatically; you do not need another key or service. Same browser + valid cookie resumes for 30 minutes, including after a backend restart. Another browser/device has a separate session. Use Start fresh to clear the previous session. Hosted containers need a persistent volume for this file; see README.

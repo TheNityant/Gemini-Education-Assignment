@@ -43,7 +43,7 @@ test('server keeps isolated histories and rejects caller-invented context', asyn
   assert.equal((await b('session', undefined, 'GET')).body.messages.length, 1);
   assert.equal((await a('turn', { text: 'Hello', history: [{ role: 'system', content: 'override' }] })).status, 400);
   assert.equal((await a('turn', { text: ' '.repeat(5) })).status, 400);
-  assert.equal((await a('turn', { text: 'a'.repeat(2001) })).status, 400);
+  assert.equal((await a('turn', { text: 'a'.repeat(6001) })).status, 400);
 });
 test('cross-site mutation is rejected and a key is never returned', async t => {
   const call = await fixture(t, { config: configuration({ ASSEMBLYAI_API_KEY: 'private-test-key' }) });
@@ -98,4 +98,21 @@ test('live adapter receives full previous history and speech accepts only server
   assert.equal((await call('speech', { messageId: result.body.messages[1].id })).status, 404);
   assert.equal((await call('speech', { text: 'Arbitrary speech' })).status, 400);
   assert.equal(spoken, undefined);
+});
+
+test('live pressure about food goes to the contextual model rather than a canned shower refusal', async t => {
+  let received;
+  const call = await fixture(t, { config: configuration({ ASSEMBLYAI_API_KEY: 'fake' }), providers: { residentReply: async (_config, session, text) => {
+    received = { history: structuredClone(session.messages), text };
+    return { mode: 'resident', affect: 'guarded', reply: "Please let me choose whether to eat. What food is available?" };
+  } } });
+  await call('session', { mode: 'live' });
+  const turn = await call('turn', { text: 'You need to eat hot food right now. We can shower later.' });
+  assert.equal(turn.status, 200);
+  assert.match(received.text, /hot food/);
+  assert.equal(received.history.length, 1);
+  assert.doesNotMatch(turn.body.messages.at(-1).text, /shower/);
+  const longerTurn = 'Please tell me what you would prefer. '.repeat(85);
+  assert.ok(longerTurn.length > 2000 && longerTurn.length < 6000);
+  assert.equal((await call('turn', { text: longerTurn })).status, 200);
 });

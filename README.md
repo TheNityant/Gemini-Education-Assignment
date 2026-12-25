@@ -4,7 +4,7 @@ A student-facing care communication training prototype for Gemini Education. The
 
 ## Run locally
 
-Requires Node.js 22+ (Node 24 used for validation).
+Requires Node.js 22.13+; Node 24 is recommended and used for validation.
 
 ```sh
 npm ci
@@ -21,7 +21,7 @@ To use NVIDIA for the conversational model instead, set `LLM_PROVIDER=nvidia`, `
 ## Use the prototype
 
 1. Start a session using fictional information only.
-2. Record a turn (up to 45 seconds), stop, review/edit the transcript, and send. Typing is always available. Headphones avoid speaker feedback.
+2. Record a segment (up to 45 seconds), stop, review/edit, and record more to append to the same draft. Send when ready (up to 6,000 characters). Typing is always available. Headphones avoid speaker feedback.
 3. Listen to Margaret, stop/replay when needed, then reply. The server carries the full session history on every model turn; the browser cannot submit fabricated history.
 4. Try patient and forceful approaches. Margaret can decline. An apology can repair trust without obligating agreement.
 5. Use **Pause & seek trainer** anytime, or express personal distress. The simulation steps out of character and directs you to a real trainer. It cannot contact them.
@@ -66,10 +66,19 @@ flowchart TD
 
 - `server/scenario.js`: persona, transparent offline engine, distress/coercion checks, evidence-linked formative rubric
 - `server/providers.js`: AssemblyAI STT/TTS and Gateway/NVIDIA adapters, timeouts, validation, transcript cleanup
+- `server/session-store.js`: SQLite storage, hashed session tokens, transient audio/locks and expiry cleanup
 - `server/app.js`: session ownership, expiry, limits, input validation, trainer preemption and API routes
 - `src/App.tsx`: voice lifecycle, transcript review, conversation, support, reflection and reset
 - `src/styles.css`, `tokens.css`: responsive, self-hosted typography and Hallmark-informed design
 - `test/`: scenario, API and provider-contract regression tests; CI runs tests and the production build
+
+## Session resume and deployment storage
+
+Opening the app again in the same browser within 30 minutes restores its cookie-owned session. A resume notice offers **Start fresh**; clearing deletes the active record and cookie. Separate browsers have separate sessions. Clearing cookies, using private browsing or changing device does not restore history. Expiry is measured from session creation, not extended on every visit. No IP address is used to identify the conversation; IPs are used only by the rate limiter.
+
+The runtime creates SQLite automatically. Mount `SESSION_DB_PATH` on a persistent, writable volume when deploying; a container's ephemeral filesystem will not preserve history across replacement/redeploy. Run **one Node replica** with this adapter because turn locks/audio caches are process-local. A fleet/serverless deployment needs a shared store and distributed locking. Backups and hosting controls require separate retention/access policies. This is anonymous session continuity, not authenticated identity or cross-device accounts.
+
+For Docker with persistent storage, use a named volume mounted at `/app/data` and keep `SESSION_DB_PATH=/app/data/sessions.sqlite`. The image creates that directory for its non-root user. Do not commit database files. Before sharing a publicly reachable paid demo, add evaluator access control and a global usage budget; session persistence does not prevent unauthorised API spending.
 
 ## API
 
@@ -87,7 +96,7 @@ flowchart TD
 
 ## Data, safety and limitations
 
-Only fictional data belongs here. No account or database is needed. Sessions expire after 30 minutes and are bounded to 30 turns; memory is process-local. Two recent voice clips are cached per session. Inbound audio is held transiently, then sent to AssemblyAI. Transcript deletion is attempted after success/error/timeout; provider policies and failed cleanup are separate from local reset. Local expiry is pruned on API requests; an idle process can retain expired bytes until the next request or shutdown. Provider jobs already in flight may finish and incur charges after a pause/reset, but stale results cannot resume the role play.
+Only fictional data belongs here. No account is needed. A private HttpOnly cookie identifies this browser session; SQLite stores its fictional conversation, feedback and aggregate usage. Sessions expire after 30 minutes and are bounded to 30 turns; the runtime server persists them in `SESSION_DB_PATH` (default `./data/sessions.sqlite`). Two recent voice clips are cached in memory per session; audio and pending locks are not written to the database. An unsent draft is kept in sessionStorage in the same browser tab. Inbound audio is held transiently, then sent to AssemblyAI. Transcript deletion is attempted after success/error/timeout; provider policies and failed cleanup are separate from local reset. Expiry is pruned on API requests and once per minute by the runtime server. Clearing removes the active database row; filesystem snapshots, SQLite journals and provider copies have separate retention. Provider jobs already in flight may finish and incur charges after a pause/reset, but stale results cannot resume the role play.
 
 Heuristics and an LLM cannot reliably recognise every distressed user or assess clinical competence. The manual pause is always available. Reflection quotes real student messages but uses simple wording rules; it has false positives and negatives, no validated score, and no analysis of vocal prosody. The visible affect is a simulated character state, not emotion recognition. The API has session isolation, origin checks, size limits, bounded memory and per-IP rate limiting; it is a prototype, not a production care system.
 
@@ -101,6 +110,7 @@ Heuristics and an LLM cannot reliably recognise every distressed user or assess 
 - [Employer research and design rationale](docs/COMPANY_DESIGN_RESEARCH.md)
 - [Free UI resource catalogue](docs/UI_RESOURCES.md)
 - [Frontend redesign record](docs/FRONTEND_REDESIGN_PLAN.md)
+- [Session persistence design and deployment boundary](docs/SESSION_DESIGN.md)
 
 **Live provider acceptance and the final narrated voice demo need credentials and a suitable voice audition.** Offline behaviour and mocked adapter tests are not proof of a working live call. 21st.dev MCP is pending user authentication; this draft uses Hallmark and original implementation, not an authenticated 21st component. Typeface packages use their bundled open font licences; Lucide uses ISC. See [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 

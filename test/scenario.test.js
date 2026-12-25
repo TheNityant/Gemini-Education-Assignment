@@ -10,6 +10,7 @@ test('force, voluntary choice and dignity are distinguished', () => {
   assert.equal(signals('You have to shower right now. Hurry up.').force, true);
   assert.equal(signals("You don't have to have a shower. We won't force you.").force, false);
   assert.equal(signals('Would you prefer to wait? It is your choice.').consent, true);
+  assert.equal(signals('Would you like some food right now?').force, false);
   assert.equal(signals('Would keeping warm and covered help you feel comfortable?').dignity, true);
 });
 test('coercion produces a refusal and an apology repairs without granting consent', () => {
@@ -38,4 +39,15 @@ test('feedback evidence is taken only from actual student turns', () => {
   assert.equal(f.areas[1].concern.length, 0);
   assert.equal(f.areas[1].observed[0].quote, 'Would you prefer to wait?');
   assert.equal(f.areas[1].observed[0].messageId, s.messages[2].id);
+});
+
+test('offline walkthrough recognises food topic separately from shower consent and responds to pressure about food', () => {
+  const s = { messages: [message('resident', opening)] };
+  const offered = demoReply(s, 'We can shower later. Would you like some warm food instead?');
+  assert.match(offered.reply, /eat|food|offer/i);
+  assert.doesNotMatch(offered.reply, /shower/);
+  const pressure = demoReply(s, 'You have to eat your food right now.');
+  assert.equal(pressure.affect, 'guarded');
+  assert.match(pressure.reply, /choose|eat/i);
+  assert.doesNotMatch(pressure.reply, /shower/);
 });
