@@ -1,4 +1,4 @@
-import { replyRequest, modelAuthorization } from './providers.js';
+import { replyRequest, modelAuthorization, inspectReply } from './providers.js';
 import { opening } from './scenario.js';
 
 // This command uses fixed fictional inputs, never a stored session. Its error
@@ -27,14 +27,9 @@ export async function diagnoseLLM(config, fetcher = globalThis.fetch) {
       let data;
       try { data = JSON.parse(text); } catch { data = { message: text }; }
       if (!response.ok) return { test: name, status: response.status, error: redactDiagnostic({ message: data?.message, error: data?.error, detail: data?.detail, validationErrors: data?.metadata?.errors, providerRequestId: data?.request_id }, secrets) };
-      let validReply = false;
-      if (name === 'application_request') {
-        try {
-          const reply = JSON.parse(data.choices?.[0]?.message?.content?.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
-          validReply = ['resident', 'trainer'].includes(reply.mode) && ['guarded', 'settling', 'heard'].includes(reply.affect) && typeof reply.reply === 'string' && reply.reply.length > 0 && reply.reply.length <= 900;
-        } catch { /* Report a format failure without printing generated content. */ }
-      }
-      return { test: name, status: response.status, ...(name === 'application_request' ? { validReplyFormat: validReply } : {}), ...(typeof data?.request_id === 'string' ? { providerRequestId: redactDiagnostic(data.request_id, secrets) } : {}) };
+      const inspected = name === 'application_request' ? inspectReply(data) : null;
+      return { test: name, status: response.status, ...(inspected ? { validReplyFormat: Boolean(inspected.reply), finishReason: inspected.finishReason, contentPresent: inspected.hasContent, reasoningPresent: inspected.hasReasoning, ...(inspected.issue ? { formatIssue: inspected.issue } : {}) } : {}), ...(typeof data?.request_id === 'string' ? { providerRequestId: redactDiagnostic(data.request_id, secrets) } : {}) };
+
     } catch { return { test: name, status: null, error: 'Connection failed or the 30-second timeout expired.' }; }
   }
   const first = await probe('application_request', full);

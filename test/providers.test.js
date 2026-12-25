@@ -95,7 +95,9 @@ test('Token Factory uses Nebius endpoint/key/Bearer and the exact model, never A
     assert.equal(init.headers.authorization, 'Bearer fixture-nebius-key');
     const request = JSON.parse(init.body);
     assert.equal(request.model, 'nvidia/fixture-Nemotron-model');
-    assert.match(request.messages[0].content, /no_think/);
+    assert.equal(request.chat_template_kwargs.enable_thinking, false);
+    assert.equal(request.response_format.type, 'json_schema');
+    assert.equal(request.max_tokens, 1024);
     return json({ choices: [{ message: { content: '{"mode":"resident","affect":"heard","reply":"A cup of tea would be nice."}' } }] });
   });
   const result = await residentReply(config, { messages: [] }, 'Would you like tea?');
@@ -104,4 +106,31 @@ test('Token Factory uses Nebius endpoint/key/Bearer and the exact model, never A
   assert.equal(configuration({ LLM_PROVIDER: 'nebius', NEBIUS_BASE_URL: 'https://api.tokenfactory.us-central1.nebius.com/v1/', NEBIUS_MODEL: 'exact-id' }).llmUrl, 'https://api.tokenfactory.us-central1.nebius.com/v1/chat/completions');
   assert.throws(() => configuration({ LLM_PROVIDER: 'typo' }), /Unknown providers/);
   assert.throws(() => configuration({ LLM_PROVIDER: 'nebius', NEBIUS_BASE_URL: 'https://unrelated.invalid/v1' }), /HTTPS Nebius/);
+});
+
+test('Lightning final-answer handling discards completed reasoning prefixes and rejects incomplete or contaminated output', async t => {
+  const { inspectReply, replyRequest } = await import('../server/providers.js');
+  const valid = '{"mode":"resident","affect":"heard","reply":"Some tea would be lovely."}';
+  const result = content => ({ choices: [{ finish_reason: 'stop', message: { content, reasoning_content: 'discarded-internal-fixture' } }] });
+  assert.equal(inspectReply(result(valid)).reply.reply, 'Some tea would be lovely.');
+  const prefixed = inspectReply(result(`<think>discarded-internal-fixture</think>\n\`\`\`json\n${valid}\n\`\`\``));
+  assert.equal(prefixed.reply.reply, 'Some tea would be lovely.');
+  assert.doesNotMatch(JSON.stringify(prefixed), /discarded-internal-fixture/);
+  assert.equal(inspectReply(result('<think>unfinished-fixture')).issue, 'unclosed_reasoning');
+  assert.equal(inspectReply(result(`Explanation before ${valid}`)).issue, 'invalid_json');
+  assert.equal(inspectReply(result('{"mode":"resident","affect":"heard","reply":"<think>blocked</think>"}')).issue, 'mixed_reasoning');
+  assert.equal(inspectReply({ choices: [{ finish_reason: 'length', message: { content: valid } }] }).issue, 'token_limit');
+  assert.equal(inspectReply(result(null)).issue, 'reasoning_only');
+  assert.equal(inspectReply(result('{"mode":"resident","affect":"heard","reply":"hello","analysis":"blocked"}')).issue, 'invalid_schema');
+  assert.equal(inspectReply(result([{ type: 'text', text: valid }])).reply.mode, 'resident');
+  const config = configuration({ LLM_PROVIDER: 'nebius', NEBIUS_MODEL: 'nvidia/Nemotron-3_5-Lightning', NEBIUS_API_KEY: 'fake' });
+  const request = replyRequest(config, { messages: [] }, 'Hello');
+  assert.deepEqual(request.chat_template_kwargs, { enable_thinking: false });
+  assert.deepEqual(request.response_format.json_schema.schema.required, ['mode', 'affect', 'reply']);
+  const logs = [], originalLog = console.error;
+  console.error = (...args) => logs.push(args.join(' ')); t.after(() => { console.error = originalLog; });
+  stub(t, async () => json({ choices: [{ finish_reason: 'length', message: { content: '', reasoning_content: 'discarded-internal-fixture' } }] }));
+  await assert.rejects(residentReply(config, { messages: [] }, 'Hello'), /response limit/);
+  assert.match(logs.join(' '), /token_limit/);
+  assert.doesNotMatch(logs.join(' '), /discarded-internal-fixture/);
 });

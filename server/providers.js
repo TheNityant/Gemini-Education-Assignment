@@ -75,25 +75,69 @@ async function checkedFetch(url, options, timeout = 25000) {
   return response;
 }
 
-const replySchema = z.object({ mode: z.enum(['resident', 'trainer']), affect: z.enum(['guarded', 'settling', 'heard']), reply: z.string().min(1).max(900) });
+const replySchema = z.object({ mode: z.enum(['resident', 'trainer']), affect: z.enum(['guarded', 'settling', 'heard']), reply: z.string().min(1).max(900) }).strict();
+const replyJSONSchema = {
+  type: 'object',
+  properties: { mode: { type: 'string', enum: ['resident', 'trainer'] }, affect: { type: 'string', enum: ['guarded', 'settling', 'heard'] }, reply: { type: 'string' } },
+  required: ['mode', 'affect', 'reply'], additionalProperties: false,
+};
 export function replyRequest(config, session, text) {
   if (!config.model) throw new ProviderError('Set NEBIUS_MODEL to the exact model ID from your Token Factory API example, then restart the backend.', 503);
+  const nebiusNemotron = config.llmProvider === 'nebius' && /nemotron/i.test(config.model);
   return {
     model: config.model,
-    messages: [{ role: 'system', content: `${persona}${config.model.toLowerCase().includes('nemotron') ? '\n/no_think' : ''}${signals(text).force ? '\nThe latest turn may contain pressure. Respond to its actual subject, remain guarded, and preserve your choice; do not agree merely because the student insists.' : ''}` }, { role: 'user', content: 'Begin the fictional practice conversation as Margaret. The assistant turns below are what you have already said.' }, ...session.messages.map(m => ({ role: m.role === 'student' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: text }],
-    max_tokens: 600, temperature: 0.55,
+    messages: [{ role: 'system', content: `${persona}${!nebiusNemotron && /nemotron/i.test(config.model) ? '\n/no_think' : ''}${signals(text).force ? '\nThe latest turn may contain pressure. Respond to its actual subject, remain guarded, and preserve your choice; do not agree merely because the student insists.' : ''}` }, { role: 'user', content: 'Begin the fictional practice conversation as Margaret. The assistant turns below are what you have already said.' }, ...session.messages.map(m => ({ role: m.role === 'student' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: text }],
+    max_tokens: nebiusNemotron ? 1024 : 600, temperature: 0.55,
+    ...(nebiusNemotron ? {
+      chat_template_kwargs: { enable_thinking: false },
+      response_format: { type: 'json_schema', json_schema: { name: 'margaret_reply', schema: replyJSONSchema } },
+    } : {}),
   };
 }
+
+// This inspector never returns reasoning text, including on a failure. Only a
+// complete final JSON envelope can reach the public session or speech adapter.
+export function inspectReply(result) {
+  const choice = result?.choices?.[0], message = choice?.message;
+  const finishReason = ['stop', 'length', 'tool_calls', 'content_filter'].includes(choice?.finish_reason) ? choice.finish_reason : 'unknown';
+  const hasReasoning = Boolean(message?.reasoning_content || message?.reasoning) || (typeof message?.content === 'string' && /<\/?(?:think|reasoning)>/i.test(message.content));
+  let content = message?.content;
+  if (Array.isArray(content)) content = content.every(p => p?.type === 'text' && typeof p.text === 'string') ? content.map(p => p.text).join('') : null;
+  const summary = { finishReason, hasContent: typeof content === 'string' && Boolean(content.trim()), hasReasoning };
+  const fail = issue => ({ ...summary, issue });
+  if (finishReason === 'length') return fail('token_limit');
+  if (finishReason === 'tool_calls' || finishReason === 'content_filter') return fail('no_final_reply');
+  if (typeof content !== 'string' || !content.trim()) return fail(hasReasoning ? 'reasoning_only' : 'empty_content');
+  content = content.trim();
+  // Some serving stacks include a completed (often empty) leading think block
+  // even with thinking disabled. Discard it entirely; never recover partial JSON.
+  while (/^<(?:think|reasoning)>/i.test(content)) {
+    const opening = content.match(/^<(think|reasoning)>/i)[1];
+    const closing = new RegExp(`</${opening}>`, 'i').exec(content);
+    if (!closing) return fail('unclosed_reasoning');
+    content = content.slice(closing.index + closing[0].length).trimStart();
+  }
+  if (/<\/?(?:think|reasoning)>/i.test(content)) return fail('mixed_reasoning');
+  content = content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+  let value;
+  try { value = JSON.parse(content); } catch { return fail('invalid_json'); }
+  const parsed = replySchema.safeParse(value);
+  if (!parsed.success) return fail('invalid_schema');
+  return { ...summary, reply: parsed.data };
+}
+
 export async function residentReply(config, session, text) {
   const body = replyRequest(config, session, text);
   const response = await checkedFetch(config.llmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: modelAuthorization(config) }, body: JSON.stringify(body) });
   const result = await response.json();
-  const content = result.choices?.[0]?.message?.content;
-  if (typeof content !== 'string' || /<\/?(?:think|reasoning)>/i.test(content)) throw new ProviderError('The model returned an unusable reply. Your turn was not saved; please retry.');
-  let parsed;
-  try { parsed = replySchema.parse(JSON.parse(content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))); }
-  catch { throw new ProviderError('The model returned an unusable reply. Your turn was not saved; please retry.'); }
-  return { ...parsed, usage: { inputTokens: result.usage?.input_tokens ?? result.usage?.prompt_tokens ?? 0, outputTokens: result.usage?.output_tokens ?? result.usage?.completion_tokens ?? 0 } };
+  const inspected = inspectReply(result);
+  if (!inspected.reply) {
+    const reference = randomUUID();
+    console.error('[provider_output_failure]', JSON.stringify({ reference, provider: config.llmProvider, issue: inspected.issue, finishReason: inspected.finishReason, hasContent: inspected.hasContent, hasReasoning: inspected.hasReasoning }));
+    const reason = inspected.issue === 'token_limit' ? 'The model reached its response limit before completing a reply.' : 'The model returned an unusable reply.';
+    throw new ProviderError(`${reason} Your turn was not saved; please retry. Reference: ${reference}.`);
+  }
+  return { ...inspected.reply, usage: { inputTokens: result.usage?.input_tokens ?? result.usage?.prompt_tokens ?? 0, outputTokens: result.usage?.output_tokens ?? result.usage?.completion_tokens ?? 0 } };
 }
 
 export async function transcribe(config, bytes, onCreated = () => {}) {

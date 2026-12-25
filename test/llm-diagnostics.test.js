@@ -31,3 +31,13 @@ test('successful diagnostic validates the reply format without dumping model out
   assert.doesNotMatch(JSON.stringify(result), /Fictional reply/);
   assert.deepEqual(redactDiagnostic({ authorization: 'secret', message: 'Bearer abc123 and secret', prompt: 'private' }, ['secret']), { authorization: '[redacted]', message: 'Bearer [redacted] and [redacted]', prompt: '[redacted]' });
 });
+
+test('diagnostic identifies reasoning-only/token-limit output without exposing generated text', async () => {
+  const result = await diagnoseLLM(configuration({ LLM_PROVIDER: 'nebius', NEBIUS_API_KEY: 'fake', NEBIUS_MODEL: 'nvidia/Nemotron-3_5-Lightning' }), async () => new Response(JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: '', reasoning_content: 'discarded-internal-fixture' } }] }), { status: 200 }));
+  const report = result.reports[0];
+  assert.equal(report.validReplyFormat, false);
+  assert.equal(report.formatIssue, 'token_limit');
+  assert.equal(report.finishReason, 'length');
+  assert.equal(report.reasoningPresent, true);
+  assert.doesNotMatch(JSON.stringify(result), /discarded-internal-fixture/);
+});

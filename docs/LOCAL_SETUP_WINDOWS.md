@@ -219,3 +219,19 @@ npm run models:llm
 ```
 
 Only model IDs from the Token Factory result should be used for NEBIUS_MODEL. Names returned from the AssemblyAI catalogue are not interchangeable. Choose your desired Nemotron Lightning variant if it appears in the Token Factory list, preserving its exact spelling/case. Then diagnose and restart. SQLite's ExperimentalWarning is unrelated to the Gateway access rejection.
+
+## Nemotron Lightning returns an unusable reply
+
+For the model ID shown in the user's Token Factory catalogue, use exactly:
+
+```dotenv
+NEBIUS_MODEL=nvidia/Nemotron-3_5-Lightning
+```
+
+The reply adapter now sends `chat_template_kwargs: { enable_thinking: false }` for Nebius Nemotron models and requests a JSON-schema response with mode, affect and reply. A prompt-only /no_think directive is not the documented Lightning 3.5 thinking control. The response allowance is 1,024 tokens for this path.
+
+The server validates the final object, discards any completed leading reasoning block, never returns reasoning fields, and rejects truncated, incomplete, mixed or invalid results. No arbitrary substring or partial JSON is treated as a reply. Only a validated reply can be saved and spoken. Failure logs report a format category and metadata, not generated text.
+
+After pulling, retain your keys and provider/base URL, set the exact model ID, restart the backend and run npm run diagnose:llm. The report now includes finishReason, contentPresent, reasoningPresent and formatIssue (when invalid), so a token-limit response can be distinguished from invalid JSON/schema. These are metadata only; no generated reasoning is printed. A passing synthetic format check does not replace a real conversation/voice test.
+
+Provider references: https://docs.tokenfactory.nebius.com/ai-models-inference/json and NVIDIA's model card at https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4/blob/main/README.md .

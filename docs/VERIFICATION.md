@@ -64,3 +64,11 @@ Requirement-review final run: 32 tests passed, production build and static UI li
 ## Token Factory provider correction
 
 The user clarified that their Nemotron key belongs to Nebius Token Factory. Previous assemblyai/nvidia settings target different providers and cannot use that entitlement. Added explicit nebius/tokenfactory selection, separate Nebius key, official HTTPS base URL/regional override, exact configurable model ID, Bearer authentication and shared auth for the diagnostic. Unknown provider names fail instead of silently using AssemblyAI. The API/model catalogue command and environment guide identify the selected host without printing credentials. Provider contract tests verify Nebius URL, key separation, Bearer auth, exact model/case and regional override. No live account/key is available here; real acceptance remains pending the user's configuration.
+
+## Lightning 3.5 output compatibility
+
+The user supplied the exact Nebius catalogue ID nvidia/Nemotron-3_5-Lightning and a screenshot of an unusable-reply error. This establishes a changed failure stage, but not its exact output category. NVIDIA documents thinking-on by default and the chat_template_kwargs enable_thinking switch. The Nebius Nemotron request now disables thinking explicitly, requests a simple supported JSON schema and allows 1,024 completion tokens. The character prompt now uses a valid JSON example rather than pseudo-JSON enum alternatives.
+
+Application and diagnostics share one output inspector. Regression cases cover clean/fenced final JSON, text-part content, completed leading reasoning blocks being discarded, rejection of unclosed/mixed reasoning, token-limit output, unknown schema fields and reasoning-only content. No reasoning or raw generated content is logged or included in diagnostic failures. The exact live result remains pending a real-key retry; fixtures do not prove provider acceptance. The earlier one-page note's Gateway/Nano pricing assumptions must be updated for the final selected Nebius model before submission.
+
+Lightning compatibility validation: 35 tests passed, TypeScript and production build passed. Real-key diagnostics remain pending.
