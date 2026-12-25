@@ -116,3 +116,14 @@ test('live pressure about food goes to the contextual model rather than a canned
   assert.ok(longerTurn.length > 2000 && longerTurn.length < 6000);
   assert.equal((await call('turn', { text: longerTurn })).status, 200);
 });
+
+test('live-caption tokens require an owned active session, hide the permanent key and bound issuance', async t => {
+  let issued = 0;
+  const call = await fixture(t, { config: configuration({ ASSEMBLYAI_API_KEY: 'private-permanent-key' }), providers: { streamingToken: async () => { issued++; return { token: 'temporary-fixture', model: 'assemblyai-stt-3-7-realtime-agent' }; } } });
+  assert.equal((await call('stream-token', {})).status, 401);
+  await call('session', { mode: 'live' });
+  assert.equal((await call('stream-token', {}, 'POST', { Origin: 'https://foreign.example' })).status, 403);
+  for (let i = 0; i < 60; i++) { const response = await call('stream-token', {}); assert.equal(response.status, 200); assert.equal(JSON.stringify(response.body).includes('private-permanent-key'), false); }
+  assert.equal((await call('stream-token', {})).status, 429); assert.equal(issued, 60);
+  await call('pause', {}); assert.equal((await call('stream-token', {})).status, 409);
+});

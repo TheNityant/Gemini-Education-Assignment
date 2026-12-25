@@ -25,6 +25,7 @@ export function configuration(env = process.env) {
     model: (provider === 'nebius' ? env.NEBIUS_MODEL?.trim() : '') || env.LLM_MODEL?.trim() || (provider === 'nebius' ? '' : provider === 'nvidia' ? 'nvidia/nvidia-nemotron-nano-9b-v2' : 'nemotron-nano-9b-v2'),
     speechModel: env.ASSEMBLYAI_STT_MODEL || 'universal-2',
     voice: env.ASSEMBLYAI_VOICE_ID || 'aai-mary',
+    streamingModel: env.ASSEMBLYAI_STREAMING_MODEL || 'assemblyai-stt-3-7-realtime-agent',
   };
 }
 export const modelAuthorization = config => config.llmProvider === 'assemblyai' ? config.llmKey : `Bearer ${config.llmKey}`;
@@ -178,4 +179,11 @@ export async function synthesize(config, text) {
   const bytes = Buffer.from(await response.arrayBuffer());
   if (!bytes.length || bytes.length > 12 * 1024 * 1024) throw new ProviderError('The speech service returned an invalid recording.');
   return { bytes, characters: Number(response.headers.get('x-tts-billed-characters')) || text.length };
+}
+
+export async function streamingToken(config) {
+  const response = await checkedFetch('https://token.assemblyai.com/v1/token', { method: 'POST', headers: { Authorization: config.assemblyKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ product: 'streaming', expires_in_seconds: 10, max_session_duration_seconds: 60 }) });
+  const result = await response.json();
+  if (typeof result.token !== 'string' || !result.token) throw new ProviderError('Live captions could not be started. Use recording transcription instead.');
+  return { token: result.token, model: config.streamingModel };
 }

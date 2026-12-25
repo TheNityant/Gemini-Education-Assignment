@@ -33,3 +33,8 @@ Also test microphone denial, two appended recordings, edited text, replay/stop, 
 ## Standout choices
 
 INACSL's [simulation standards summary](https://inacsl.memberclicks.net/assets/Simfographics/25simfographics/INACSL_1604150-25_SimfographicFull-Update.pdf) emphasises purposeful reflection and psychological safety. This supports investing in debriefing, but does not validate this prototype's rubric. Our design choice is to prioritise evidence-linked reflection, reliable drafts, continuity and contextual consent over decorative animation or a shower-agreement score. A later hands-free mode, trainer-reviewed rubric and measured latency/cost report would add value after this submission is stable. No claims are made about competitor submissions or acceptance likelihood.
+
+
+## Live microphone preview
+
+A real input-level meter and optional expandable streaming captions are implemented. See [LIVE_CAPTIONS.md](LIVE_CAPTIONS.md) for limits, costs and acceptance. Transcription remains editable and requires Send; this is not a full-duplex call.

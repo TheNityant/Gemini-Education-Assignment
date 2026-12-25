@@ -41,3 +41,10 @@ The migration adds a Node function entry, same-origin routing, private Postgres 
 A real local PostgreSQL 18.7 fixture was started for the integration run, without a cloud key. **41 tests passed, zero skipped**, followed by TypeScript and Vite production build. PostgreSQL tests exercise independent API instances, persisted state, token hashes, private payloads, concurrent-turn conflicts, failure rollback, trainer-pause and deletion races, orphan recovery, concurrent speech/history usage updates, expiry, feedback and shared rate counters. Handler tests cover rewritten paths, JSON, cookies, raw audio and safe configuration failures. CI now provisions PostgreSQL 17 for the same test suite. The production dependency audit reports zero vulnerabilities.
 
 These results establish local SQL/HTTP behaviour, not a successful hosted deployment. Supabase schema/credentials, Vercel NODEJS_HELPERS=0 and exact origin, Fluid Compute, platform routing, verified TLS and physical voice acceptance must still be configured and checked. The applicant's earlier live success predates this cloud storage migration. See VERCEL_SUPABASE.md for the concrete steps.
+
+
+## Microphone preview and optional streaming captions
+
+Local check: 44 tests passed, optional real-Postgres integration skipped, TypeScript and Vite production build passed. Added browser-audio fixtures test partial replacement, final transcript assembly, RMS levels, fallback and cleanup; API tests cover cookie/origin/active-session guards, bounded token attempts and short-lived streaming-only tokens. CI provisions real Postgres for the unchanged storage acceptance tests. Physical microphone and real streaming-account acceptance remain pending.
+
+A deployed fictional spot-check exercised six turns across two isolated sessions, with name recall, a food topic, coercion, apology and deterministic distress handoff. No TTS was synthesized. Results and limitations are recorded in LIVE_EVALUATION.md; the spot-check predates this new streaming deployment. It is not a general accuracy score or a clinical validation.

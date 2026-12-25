@@ -23,7 +23,9 @@ test('actual composer appends recordings, restores drafts, survives failure and 
   t.after(async () => { await act(async () => root?.unmount()); dom.window.close(); for (const [key, descriptor] of original) { if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key]; } await rm(folder, { recursive: true, force: true }); });
   const source = await readFile(resolve('src/App.tsx'), 'utf8');
   const compiled = (await transformWithOxc(source, 'App.tsx', { jsx: { runtime: 'automatic' } })).code;
-  const file = join(folder, 'App.mjs'); await writeFile(file, compiled);
+  const helper = (await transformWithOxc(await readFile(resolve('src/microphone.ts'), 'utf8'), 'microphone.ts', {})).code;
+  await writeFile(join(folder, 'microphone.mjs'), helper);
+  const file = join(folder, 'App.mjs'); await writeFile(file, compiled.replace("'./microphone'", "'./microphone.mjs'").replace('"./microphone"', '"./microphone.mjs"'));
   const { default: App } = await import(pathToFileURL(file).href);
   const session = { mode: 'live', status: 'active', affect: 'guarded', createdAt: Date.now() - 1000, expiresAt: Date.now() + 1800000, messages: [{ id: 'opening', role: 'resident', text: 'Hello.', at: Date.now() - 1000 }] };
   let chunks = ['Hello Margaret.', 'Would you like some soup?'];

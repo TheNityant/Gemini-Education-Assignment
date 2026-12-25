@@ -12,7 +12,7 @@ export class PostgresSessionStore {
   }
   async transaction(fn) {
     const client = await this.pool.connect();
-    try { await client.query('BEGIN'); await client.query("SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '5s'"); const result = await fn(client); await client.query('COMMIT'); return result; }
+    try { await client.query("BEGIN; SET LOCAL statement_timeout = '10s'; SET LOCAL lock_timeout = '5s'"); const result = await fn(client); await client.query('COMMIT'); return result; }
     catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
     finally { client.release(); }
   }
@@ -45,8 +45,7 @@ export class PostgresSessionStore {
     });
   }
   async prune(at = this.now()) {
-    await this.pool.query('DELETE FROM carefully.sessions WHERE expires_at<=$1', [at]);
-    await this.pool.query('DELETE FROM carefully.rate_limits WHERE expires_at<=$1', [at]);
+    await this.pool.query('WITH expired AS (DELETE FROM carefully.sessions WHERE expires_at<=$1) DELETE FROM carefully.rate_limits WHERE expires_at<=$1', [at]);
   }
   async rateLimit(identity, at = this.now()) {
     const window = Math.floor(at / 60000), expires = (window + 1) * 60000;
