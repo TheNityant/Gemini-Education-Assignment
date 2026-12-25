@@ -126,7 +126,7 @@ export default function App() {
       const blob = await response.blob();
       if (controller.signal.aborted) return;
       const url = URL.createObjectURL(blob); audioUrl.current = url;
-      const player = new Audio(url); audio.current = player;
+      const player = new Audio(url); player.playbackRate = 0.9; player.preservesPitch = true; audio.current = player;
       player.onended = () => { if (audio.current === player) stopAudio(); };
       player.onerror = () => { if (audio.current === player) { stopAudio(); setError('Audio could not be played. Use the transcript or try replay.'); } };
       await player.play();

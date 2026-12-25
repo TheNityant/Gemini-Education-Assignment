@@ -107,7 +107,7 @@ test('actual composer appends recordings, restores drafts, survives failure and 
   let resolvePlayback;
   original.set('Audio', Object.getOwnPropertyDescriptor(globalThis, 'Audio'));
   globalThis.Audio = class {
-    play() { return new Promise(resolve => { resolvePlayback = resolve; }); }
+    play() { assert.equal(this.playbackRate, 0.9); assert.equal(this.preservesPitch, true); return new Promise(resolve => { resolvePlayback = resolve; }); }
     pause() {}
   };
   serveVoice = true;
