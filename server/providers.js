@@ -20,15 +20,15 @@ export function configuration(env = process.env) {
 function providerFailure(url, status, category = '', details = {}) {
   const operation = url.includes('llmgw.') || url.includes('integrate.api.nvidia.com') ? 'Margaret’s reply' : url.includes('tts.') ? 'Margaret’s voice' : 'Speech transcription';
   const reference = randomUUID();
-  const hint = category === 'invalid_messages' ? 'The provider rejected the conversation message structure. Run npm run diagnose:llm and share its diagnostic output.'
-    : category === 'invalid_parameter' ? 'The provider rejected a generation parameter. Run npm run diagnose:llm and share its diagnostic output.'
-    : category === 'access_not_enabled' ? 'The model is not enabled for this account or region. Check the provider dashboard.'
+  const hint = category === 'invalid_messages' ? 'The reply service rejected the conversation format. Please ask the prototype owner to check its configuration.'
+    : category === 'invalid_parameter' ? 'The reply service rejected a configuration setting. Please ask the prototype owner to check it.'
+    : category === 'access_not_enabled' ? (url.includes('llmgw.') ? 'This account does not have access to the selected conversational model. Ask the prototype owner to check model access; your unsent draft is preserved.' : 'The model is not enabled for this account or region. Check the provider dashboard.')
     : category === 'context_limit' ? 'The model context limit was reached. Finish this session and start a new one.'
     : category === 'invalid_model' || status === 404 ? 'Check the configured model or voice ID and its availability in your provider account.'
     : status === 401 || status === 403 ? 'The provider rejected its credentials or account access. Check the server configuration.'
     : status === 402 ? 'The provider requires credits or billing access. Check the provider dashboard.'
     : status === 429 ? 'The provider is busy or its credit limit was reached. Please try again shortly.'
-    : status === 400 || status === 422 ? 'The provider rejected the request format or configuration. Run npm run diagnose:llm for a reply failure; check the voice settings for a voice failure.'
+    : status === 400 || status === 422 ? 'The service rejected the request configuration. Please ask the prototype owner to check the settings using this reference.'
     : status === 0 ? 'The service did not respond. Check the server connection and try again.'
     : 'The provider could not complete this request. Please try again.';
   const error = new ProviderError(`${operation} failed${status ? ` (provider HTTP ${status})` : ''}. ${hint} Reference: ${reference}.`, status === 0 ? 504 : 502);
@@ -41,7 +41,7 @@ function providerFailure(url, status, category = '', details = {}) {
 export function classifyProviderError(detail) {
   const description = typeof detail === 'string' ? detail : JSON.stringify(detail ?? {});
   const category = /context.{0,50}(?:limit|length)|maximum context/i.test(description) ? 'context_limit'
-    : /(?:access|subscription|entitlement).{0,80}(?:model|enabled|required)|model.{0,80}(?:access denied|not enabled)/i.test(description) ? 'access_not_enabled'
+    : /(?:access|subscription|entitlement).{0,80}(?:model|enabled|required)|free.?tier|paid account.{0,30}required|model.{0,80}(?:access denied|not enabled)/i.test(description) ? 'access_not_enabled'
     : /model.{0,80}(?:not supported|not found|unknown|invalid|unavailable|not recognized)|(?:unsupported|invalid|unknown).{0,30}model/i.test(description) ? 'invalid_model'
     : /(?:messages?|roles?|conversation).{0,120}(?:alternat|first|last|unsupported|invalid|required|must|start|end)|(?:unsupported|invalid).{0,40}(?:role|message)/i.test(description) ? 'invalid_messages'
     : /max_tokens|max_completion_tokens|temperature|top_p|unsupported.{0,30}parameter/i.test(description) ? 'invalid_parameter' : '';

@@ -27,19 +27,21 @@ test('actual composer appends recordings, restores drafts, survives failure and 
   const { default: App } = await import(pathToFileURL(file).href);
   const session = { mode: 'live', status: 'active', affect: 'guarded', createdAt: Date.now() - 1000, expiresAt: Date.now() + 1800000, messages: [{ id: 'opening', role: 'resident', text: 'Hello.', at: Date.now() - 1000 }] };
   let chunks = ['Hello Margaret.', 'Would you like some soup?'];
-  let failTurn = true;
+  let failTurn = true, failRestore = false, serveVoice = false;
   const submitted = [];
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   original.set('fetch', Object.getOwnPropertyDescriptor(globalThis, 'fetch'));
   globalThis.fetch = async (url, options = {}) => {
     if (url === '/api/config') return json({ liveAvailable: true, voiceAvailable: true });
-    if (url === '/api/session') return json(session);
+    if (url === '/api/session') return failRestore ? json({ error: 'Temporary session service error.' }, 503) : json(session);
+    if (url === '/api/pause') return json({ ...session, status: 'trainer', messages: [...session.messages, { id: 'support', role: 'trainer', text: 'Please pause and contact your real trainer.', at: Date.now() }] });
     if (url === '/api/transcribe') return chunks.length ? json({ text: chunks.shift() }) : json({ error: 'Transcription unavailable.' }, 502);
     if (url === '/api/turn') {
       submitted.push(JSON.parse(options.body).text);
       if (failTurn) return json({ error: 'Margaret’s reply failed (provider HTTP 503). Please retry.' }, 502);
       return json({ ...session, messages: [...session.messages, { id: 'student', role: 'student', text: submitted.at(-1), at: Date.now() }, { id: 'reply', role: 'resident', text: 'What soup is on offer?', at: Date.now() }] });
     }
+    if (url === '/api/speech' && serveVoice) return new Response('RIFF-fixture', { headers: { 'Content-Type': 'audio/wav' } });
     if (url === '/api/speech') return new Promise((_resolve, reject) => options.signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }));
     throw new Error(`Unexpected request: ${url}`);
   };
@@ -87,4 +89,47 @@ test('actual composer appends recordings, restores drafts, survives failure and 
   assert.equal(draft().value.length, 6001, 'never truncate a draft silently');
   assert.equal(button('Send').disabled, true);
   assert.match(document.getElementById('draft-help').textContent, /Over 6,000/);
+  await type('An unsent fictional draft.');
+  const storedDraft = sessionStorage.getItem('carefully-draft');
+  await act(async () => root.unmount());
+  failRestore = true;
+  await mount();
+  assert.ok(button('Retry connection'));
+  assert.equal(sessionStorage.getItem('carefully-draft'), storedDraft, 'temporary restore failures must not erase the draft');
+  failRestore = false;
+  await settle(() => button('Retry connection').click());
+  assert.equal(draft().value, 'An unsent fictional draft.');
+
+  let resolvePlayback;
+  original.set('Audio', Object.getOwnPropertyDescriptor(globalThis, 'Audio'));
+  globalThis.Audio = class {
+    play() { return new Promise(resolve => { resolvePlayback = resolve; }); }
+    pause() {}
+  };
+  serveVoice = true;
+  await settle(() => button('Listen').click());
+  assert.ok(button('Stop voice'));
+  await settle(() => button('Stop voice').click());
+  await settle(() => resolvePlayback());
+  assert.equal(button('Stop voice'), undefined, 'late playback completion must not restore stopped voice state');
+  assert.doesNotMatch(document.querySelector('.composer-status').textContent, /Margaret is speaking/);
+
+  let grantPermission, tracksStopped = 0;
+  navigator.mediaDevices.getUserMedia = () => new Promise(resolve => { grantPermission = resolve; });
+  await settle(() => button('Add recording').click());
+  await settle(() => button('Pause & seek trainer').click());
+  assert.ok(document.querySelector('.trainer-panel'));
+  await settle(() => grantPermission({ getTracks: () => [{ stop() { tracksStopped++; } }] }));
+  assert.equal(tracksStopped, 1, 'permission granted after trainer pause must immediately release its microphone');
+  assert.equal(button('Stop recording'), undefined);
+  await act(async () => root.unmount());
+  await mount();
+  let denyPermission;
+  navigator.mediaDevices.getUserMedia = () => new Promise((_resolve, reject) => { denyPermission = reject; });
+  await settle(() => button(draft().value ? 'Add recording' : 'Record a message').click());
+  await settle(() => button('Pause & seek trainer').click());
+  await settle(() => denyPermission(new Error('Permission denied')));
+  assert.ok(document.querySelector('.trainer-panel'));
+  assert.doesNotMatch(document.body.textContent, /Microphone access was not available/, 'late permission rejection must not overwrite the support state');
+
 });

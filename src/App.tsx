@@ -30,6 +30,8 @@ export default function App() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [restored, setRestored] = useState(false);
   const [booting, setBooting] = useState(true);
+  const [bootFailed, setBootFailed] = useState(false);
+  const [bootAttempt, setBootAttempt] = useState(0);
   const recorder = useRef<MediaRecorder | null>(null), stream = useRef<MediaStream | null>(null), recordStarted = useRef(0), discardRecording = useRef(false);
   const audio = useRef<HTMLAudioElement | null>(null), audioUrl = useRef(''), audioRequest = useRef<AbortController | null>(null);
   const epoch = useRef(0);
@@ -41,12 +43,14 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    Promise.all([api<Config>('config', undefined, 'GET'), fetch('/api/session').then(r => r.ok ? r.json() : null)]).then(([c, s]) => { if (mounted) { setConfig(c); setMode(c.liveAvailable ? 'live' : 'demo'); setSession(s); setRestored(Boolean(s)); if (s?.feedback) setView('reflection'); } }).catch(e => mounted && setError(e.message)).finally(() => mounted && setBooting(false));
+    setBooting(true); setBootFailed(false);
+    const restoredSession = api<Session | null>('session', undefined, 'GET').catch(e => { if (e instanceof ApiError && e.status === 401) return null; throw e; });
+    Promise.all([api<Config>('config', undefined, 'GET'), restoredSession]).then(([c, s]) => { if (mounted) { setConfig(c); setMode(c.liveAvailable ? 'live' : 'demo'); setSession(s); setRestored(Boolean(s)); if (s?.feedback) setView('reflection'); } }).catch(e => { if (mounted) { setBootFailed(true); setError(e.message); } }).finally(() => mounted && setBooting(false));
     return () => { mounted = false; };
-  }, []);
+  }, [bootAttempt]);
   // Keep one unsent fictional draft per active session, including across reloads.
   useEffect(() => {
-    if (booting) return;
+    if (booting || bootFailed) return;
     if (!session) { draftSession.current = null; try { sessionStorage.removeItem('carefully-draft'); } catch { /* Storage is optional. */ } return; }
     const key = 'carefully-draft';
     if (draftSession.current !== session.createdAt) {
@@ -60,7 +64,7 @@ export default function App() {
       if (active && text) sessionStorage.setItem(key, JSON.stringify({ createdAt: session.createdAt, expiresAt: session.expiresAt, text }));
       else sessionStorage.removeItem(key);
     } catch { /* Private browsing/storage limits must not block sending. */ }
-  }, [booting, session?.createdAt, active, text]);
+  }, [booting, bootFailed, session?.createdAt, active, text]);
 
   useEffect(() => { const panel = transcriptEnd.current?.parentElement; if (panel) panel.scrollTo({ top: panel.scrollHeight, behavior: 'instant' }); }, [session?.messages.length, busy]);
   useEffect(() => {
@@ -105,7 +109,9 @@ export default function App() {
       const player = new Audio(url); audio.current = player;
       player.onended = () => { if (audio.current === player) stopAudio(); };
       player.onerror = () => { if (audio.current === player) { stopAudio(); setError('Audio could not be played. Use the transcript or try replay.'); } };
-      await player.play(); setPlayingId(messageId);
+      await player.play();
+      if (controller.signal.aborted || audio.current !== player) { player.pause(); return; }
+      setPlayingId(messageId);
     } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'Playback could not start. Press play to try again.'); }
     finally { if (audioRequest.current === controller) setSpeechLoading(''); }
   }
@@ -141,16 +147,20 @@ export default function App() {
     const permissionEpoch = epoch.current;
     stopAudio(); setError(''); setBusy('Requesting microphone access');
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
-      if (permissionEpoch !== epoch.current) { stream.current.getTracks().forEach(t => t.stop()); return; }
+      const micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
+      if (permissionEpoch !== epoch.current) { micStream.getTracks().forEach(t => t.stop()); return; }
+      stream.current = micStream;
       const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(stream.current, mimeType ? { mimeType } : undefined); recorder.current = rec;
+      const rec = new MediaRecorder(micStream, mimeType ? { mimeType } : undefined); recorder.current = rec;
       const recordingEpoch = epoch.current;
       const chunks: BlobPart[] = []; discardRecording.current = false;
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-      rec.onerror = () => { discardRecording.current = true; setError('Recording stopped unexpectedly. Please retry or type your message.'); if (rec.state === 'recording') rec.stop(); stream.current?.getTracks().forEach(t => t.stop()); setRecording(false); setBusy(''); };
+      rec.onerror = () => { if (recordingEpoch !== epoch.current) { micStream.getTracks().forEach(t => t.stop()); return; } discardRecording.current = true; setError('Recording stopped unexpectedly. Please retry or type your message.'); if (rec.state === 'recording') rec.stop(); stream.current?.getTracks().forEach(t => t.stop()); setRecording(false); setBusy(''); };
       rec.onstop = async () => {
-        stream.current?.getTracks().forEach(t => t.stop()); stream.current = null; setRecording(false);
+        micStream.getTracks().forEach(t => t.stop());
+        if (stream.current === micStream) stream.current = null;
+        if (recorder.current !== rec) return;
+        setRecording(false);
         if (discardRecording.current || recordingEpoch !== epoch.current) return;
         setBusy('Transcribing your recording');
         try {
@@ -162,7 +172,7 @@ export default function App() {
         } catch (e) { if (recordingEpoch === epoch.current) setError((e as Error).message); } finally { if (recordingEpoch === epoch.current) setBusy(''); }
       };
       rec.start(); recordStarted.current = Date.now(); setRecordedSeconds(0); setRecording(true);
-    } catch { stream.current?.getTracks().forEach(t => t.stop()); setError('Microphone access was not available. Allow it in your browser settings, or type below.'); }
+    } catch { if (permissionEpoch !== epoch.current) return; stream.current?.getTracks().forEach(t => t.stop()); setError('Microphone access was not available. Allow it in your browser settings, or type below.'); }
     finally { if (permissionEpoch === epoch.current) setBusy(''); }
   }
   function download() {
@@ -192,19 +202,19 @@ export default function App() {
           {session && <div className="session-kind"><span>{session.mode === 'demo' ? 'Offline practice' : 'Live AI practice'}</span><span>{session.messages.filter(m => m.role === 'student').length} / 30 turns</span></div>}
         </aside>
         <section className="practice-panel" aria-label={view === 'reflection' ? 'Session feedback' : 'Conversation with Margaret'}>
-          {booting ? <div className="loading-room" role="status"><LoaderCircle className="spin" /><p>Preparing your practice room…</p></div> : view === 'reflection' && session?.feedback ? <div className="reflection">
+          {booting ? <div className="loading-room" role="status"><LoaderCircle className="spin" /><p>Preparing your practice room…</p></div> : bootFailed ? <div className="setup"><h2>Let’s reconnect.</h2><p className="setup-description">We couldn’t check for your existing session. Your draft hasn’t been cleared.</p><button className="primary-button start-button" onClick={() => { setError(''); setBootAttempt(n => n + 1); }}>Retry connection <RotateCcw size={17} /></button></div> : view === 'reflection' && session?.feedback ? <div className="reflection">
             <div className="reflection-heading"><span className="reflection-icon"><CheckCheck size={26} /></span><h2>Reflect on your approach.</h2><p>{session.feedback.summary}</p></div>
             <div className="feedback-areas">{session.feedback.areas.map(area => <section key={area.name} className="feedback-area"><div className="feedback-title"><h3>{area.name}</h3><span>{area.observed.length ? 'Language observed' : 'Try next time'}</span></div>{area.observed.slice(0, 2).map(e => <blockquote key={e.messageId}>“{e.quote}”</blockquote>)}{area.concern?.slice(0, 2).map(e => <div className="concern" key={e.messageId}><strong>Pressure to revisit</strong><blockquote>“{e.quote}”</blockquote></div>)}<p>{area.next}</p></section>)}</div>
             <p className="feedback-limit">{session.feedback.limitation}</p><div className="reflection-actions"><button className="primary-button" onClick={() => setConfirmReset(true)}><RotateCcw size={17} /> Practise again</button><button className="secondary-button" onClick={download}><Download size={17} /> Save reflection</button></div>
           </div> : !session ? <div className="setup">
             <h2>Start by listening.</h2><p className="setup-description">There’s no perfect script. Listen, ask gently, and let Margaret’s response guide your next step.</p>
-            <ol className="session-steps"><li><span>01</span><div><strong>Speak naturally</strong><p>Use your microphone, or type your words.</p></div></li><li><span>02</span><div><strong>Give her space</strong><p>Margaret responds to how you approach her.</p></div></li><li><span>03</span><div><strong>Reflect together</strong><p>Review communication, consent and dignity.</p></div></li></ol>
+            <ol className="session-steps"><li><span>01</span><div><strong>Speak naturally</strong><p>Record, review and send. Margaret replies aloud.</p></div></li><li><span>02</span><div><strong>Give her space</strong><p>Margaret responds to how you approach her.</p></div></li><li><span>03</span><div><strong>Reflect together</strong><p>Review communication, consent and dignity.</p></div></li></ol>
             <label className="mode-label" htmlFor="practice-mode">Practice mode</label><select id="practice-mode" value={mode} onChange={e => setMode(e.target.value as 'demo' | 'live')} disabled={Boolean(busy)}><option value="demo">Offline walkthrough (text only)</option><option value="live" disabled={!config?.liveAvailable}>Live conversation{!config?.liveAvailable ? ' (API key needed)' : ''}</option></select>
-            <p className="mode-help">{mode === 'demo' ? 'Scripted responses for exploring the experience. Voice and free-form AI need a live session.' : 'Fictional dialogue is sent to the configured AI service. Recordings go to AssemblyAI for transcription.'}</p>
+            <p className="mode-help">{mode === 'demo' ? 'Scripted responses for exploring the experience. Voice and free-form AI need a live session.' : 'Fictional dialogue is sent to the configured AI service. Recordings go to AssemblyAI for transcription. Record and send each turn; this is not an always-on call.'}</p>
             <label className="checkbox-label"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} /> I’ll use fictional details only.</label>
             <button className="primary-button start-button" aria-busy={Boolean(busy)} disabled={Boolean(busy) || !config} onClick={() => void start()}>{busy ? <LoaderCircle className="spin" size={19} /> : <Mic size={19} />}{busy ? 'Starting practice…' : 'Begin conversation'}<ArrowRight size={18} /></button><p className="start-note"><LockKeyhole size={13} /> No account needed. You can pause at any time.</p>
           </div> : <>
-            <div className="conversation-header"><div className="conversation-title"><h2>{session.status === 'trainer' ? 'Let’s take a pause.' : 'You and Margaret'}</h2><p>{session.status === 'trainer' ? 'Out of character: trainer support' : session.mode === 'demo' ? 'Offline walkthrough, scripted replies' : 'A private practice conversation'}</p></div><span className={`affect affect-${session.affect}`}>{session.status === 'completed' ? 'Session complete' : session.status === 'trainer' ? 'Paused' : { guarded: 'Feeling hesitant', settling: 'Taking her time', heard: 'Feeling heard' }[session.affect]}</span></div>
+            <div className="conversation-header"><div className="conversation-title"><h2>{session.status === 'trainer' ? 'Let’s take a pause.' : 'You and Margaret'}</h2><p>{session.status === 'trainer' ? 'Out of character: trainer support' : session.mode === 'demo' ? 'Offline walkthrough, scripted replies' : 'Voice turns: record, review, send'}</p></div><span className={`affect affect-${session.affect}`}>{session.status === 'completed' ? 'Session complete' : session.status === 'trainer' ? 'Paused' : { guarded: 'Feeling hesitant', settling: 'Taking her time', heard: 'Feeling heard' }[session.affect]}</span></div>
             <div className="transcript" role="log" aria-label="Conversation transcript" aria-live="polite" aria-relevant="additions text">{session.messages.map(m => <div key={m.id} className={`message message-${m.role}`}><span className="message-avatar" aria-hidden="true">{m.role === 'student' ? 'Y' : m.role === 'trainer' ? <ShieldCheck size={17} /> : 'M'}</span><div className="message-content"><div className="message-meta"><strong>{m.role === 'student' ? 'You' : m.role === 'trainer' ? 'Practice support' : 'Margaret'}</strong><time dateTime={new Date(m.at).toISOString()} title="Time since this session began (minutes:seconds)">+{duration(Math.max(0, (m.at - session.createdAt) / 1000))}</time></div><p>{m.text}</p>{m.role !== 'student' && session.mode === 'live' && config?.voiceAvailable && <button className="play-button" disabled={Boolean(busy) || (Boolean(speechLoading) && speechLoading !== m.id)} onClick={() => playingId === m.id || speechLoading === m.id ? stopAudio() : void speak(m.id)} aria-label={playingId === m.id ? 'Stop playback' : `Play ${m.role === 'trainer' ? 'support message' : 'Margaret’s reply'}`}>{speechLoading === m.id ? <LoaderCircle className="spin" size={14} /> : playingId === m.id ? <Square size={13} /> : <Volume2 size={14} />}{speechLoading === m.id ? 'Preparing voice' : playingId === m.id ? 'Stop' : 'Listen'}</button>}</div></div>)}{busy === 'Margaret is considering your words' && <div className="thinking" role="status"><LoaderCircle className="spin" size={16} /> Margaret is taking a moment…</div>}<div ref={transcriptEnd} /></div>
             {session.status === 'trainer' ? <div className="trainer-panel"><ShieldCheck size={22} /><div><h3>Your wellbeing comes first.</h3><p>Contact your real trainer or supervisor. This prototype cannot notify them for you.</p><button className="secondary-button" disabled={blocked} onClick={() => setView('reflection')}>Review this session <ArrowRight size={16} /></button></div></div> : session.status === 'completed' ? <div className="session-ended"><p>This conversation has ended.</p><button className="primary-button" onClick={() => setView('reflection')}>View your reflection <ArrowRight size={17} /></button></div> : <div className="composer">
               <div className="composer-status" role="status"><span>{recording ? <Mic size={15} /> : playingId ? <AudioLines size={15} /> : <MessageCircle size={15} />}{status}{recording && ` (${duration(recordedSeconds)} / 00:45)`}</span>{(playingId || speechLoading) && <button className="text-button" onClick={stopAudio}><Square size={13} /> Stop voice</button>}</div>

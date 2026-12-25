@@ -164,3 +164,17 @@ Share the printed diagnostic report, not `.env`. Configured keys are redacted fr
 - 401/403, 402 or 429: check account access, billing or rate limits respectively.
 
 The diagnostic never changes providers/models, enables a paid plan, or silently switches to scripted replies. A past error cannot be reconstructed from the app's locally generated reference alone. New normal failures include the provider request UUID when supplied and a safe parameter/category summary; raw provider bodies and conversation text remain excluded from app logs.
+
+## Model access denied (access_not_enabled)
+
+AssemblyAI's official support page states that LLM Gateway is not available on the free tier: https://support.assemblyai.com/articles/5370767329-can-i-sign-up-for-free . Transcription credit does not establish model or TTS access. An account restriction cannot be fixed by reinstalling npm packages.
+
+The existing direct NVIDIA adapter can use a locally configured NVIDIA key instead of AssemblyAI Gateway for replies:
+
+```dotenv
+LLM_PROVIDER=nvidia
+NVIDIA_API_KEY=YOUR_LOCAL_NVIDIA_KEY
+LLM_MODEL=nvidia/nvidia-nemotron-nano-9b-v2
+```
+
+Keep `ASSEMBLYAI_API_KEY` for STT/TTS and confirm those products are available. Confirm model access/usage terms in your NVIDIA account; this is not a promise of unlimited free inference. Restart after editing `.env`, then run `npm run diagnose:llm`. No provider is switched automatically and no billing plan is activated by the application. If your AssemblyAI account already has paid Gateway access, inspect the diagnostic report for a model-specific restriction instead.

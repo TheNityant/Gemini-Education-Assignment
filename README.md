@@ -14,6 +14,8 @@ npm run dev
 
 Open http://localhost:3000. The Vite frontend proxies `/api` to the Node API on port 3001. No credentials are needed for the explicitly labelled **offline text walkthrough**.
 
+**Account access matters:** AssemblyAI’s free-tier transcription credits do not include LLM Gateway. If you are on that tier, use the already implemented NVIDIA model adapter with an account/key you can access, or verify existing Gateway access. Do not assume one working STT key grants model or TTS access. See [provider access notes](docs/ASSIGNMENT_ACCEPTANCE.md#current-live-blocker).
+
 For the complete voice prototype, set `ASSEMBLYAI_API_KEY` in `.env`, restart, and choose **Live conversation**. AssemblyAI supplies speech transcription, its LLM Gateway supplies `nemotron-nano-9b-v2`, and its TTS API speaks Margaret’s replies. Confirm that your account can access all three products and has credits. Never put a key in a `VITE_` variable or commit `.env`.
 
 To use NVIDIA for the conversational model instead, set `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, and an account-supported `LLM_MODEL`. The example Nano model ID must be checked against your current NVIDIA account. AssemblyAI still supplies transcription and speech output. Provider models and voice IDs are configurable; the default `aai-mary` catalogue voice needs an audition before final submission.
@@ -113,6 +115,7 @@ Heuristics and an LLM cannot reliably recognise every distressed user or assess 
 - [Free UI resource catalogue](docs/UI_RESOURCES.md)
 - [Frontend redesign record](docs/FRONTEND_REDESIGN_PLAN.md)
 - [Session persistence design and deployment boundary](docs/SESSION_DESIGN.md)
+- [Recruiter requirement and bug-fix review](docs/ASSIGNMENT_ACCEPTANCE.md)
 
 **Live provider acceptance and the final narrated voice demo need credentials and a suitable voice audition.** Offline behaviour and mocked adapter tests are not proof of a working live call. 21st.dev MCP is pending user authentication; this draft uses Hallmark and original implementation, not an authenticated 21st component. Typeface packages use their bundled open font licences; Lucide uses ISC. See [third-party notices](docs/THIRD_PARTY_NOTICES.md).
 

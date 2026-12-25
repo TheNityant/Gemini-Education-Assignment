@@ -2,7 +2,7 @@
 
 ## Passed locally
 
-- `npm run check`: **21 tests passed**, TypeScript check passed, Vite production build passed.
+- `npm run check`: **32 tests passed** (latest review; earlier pass counts below are historical), TypeScript check passed, Vite production build passed.
 - `npm audit --omit=dev --audit-level=high`: **0 vulnerabilities** in the checked dependency tree.
 - Scenario/API tests cover distinct sessions, immutable client history, bounded turns, cookie flags, cross-origin rejection, invalid input, provider failure/retry, explicit distress, refusal under pressure, apology/repair, name recall, quoted feedback evidence, expiry, manual support and preempting a pending model reply.
 - Provider-contract tests use mocked HTTP responses to check the Gateway/NVIDIA request shape, full history, output validation, STT binary upload/poll/delete, silent-audio cleanup, TTS WAV contract and redacted credential errors. These do not call a paid provider or synthesise speech.
@@ -48,3 +48,14 @@ The exact cause of the user's earlier generic provider error remains unconfirmed
 A user supplied a real Gateway 400 log classified as request_failed. Its cause is not established by that status. The error parser now recognises text and nested JSON validation errors, records UUID provider request IDs and known parameter names, and retains fixed-category-only logging. A new local diagnostic command uses the same application request builder with fixed fictional inputs; a minimal control request runs only after 400/422. Mocked tests check the comparison, key redaction, reply format reporting and no unnecessary extra calls. Gateway-native input_tokens/output_tokens usage fields are also handled. These checks are not a successful real-account acceptance run.
 
 Diagnostic follow-up validation: 31 tests passed; TypeScript and production build passed. Live HTTP 400 cause remains pending the local diagnostic result.
+
+
+## Requirement and frontend recovery review
+
+Fixed initial restore handling: only an expired/missing-session 401 is treated as a fresh start. A server/network failure displays Retry connection and preserves the tab’s draft. Extended the actual React DOM test to exercise that recovery, stopping while play() is pending, and microphone permission granted or denied after a trainer pause. Late callbacks cannot restart voice state or overwrite the support screen.
+
+Added a combined voice-turn API test using the real adapters with simulated upstream HTTP responses. It covers raw recording upload, STT polling/deletion, confirmed transcript submission, full model history, speech bytes/cache, trainer bypass, spoken support and evidence-linked final feedback. Its RIFF fixture is a contract byte marker, not a generated/playable voice; this is not real STT/TTS acceptance.
+
+Latest observed remote CI for e0513296d6ae86ebdcd42438b653caff9d56bdb3 completed successfully. The user’s subsequent real request was classified access_not_enabled for model. AssemblyAI’s official support documentation says free-tier accounts do not have LLM Gateway access. Whether that account is free-tier or has a narrower model restriction still needs confirmation; no paid billing was enabled. Existing NVIDIA configuration is documented as an alternative, requiring the user’s local account/key. Rendered redesign/mobile and physical microphone/voice acceptance remain pending.
+
+Requirement-review final run: 32 tests passed, production build and static UI lint passed (0 failures/reflexes/warnings). No real provider or rendered-browser acceptance is claimed.
