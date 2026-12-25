@@ -1,4 +1,5 @@
 import { Pool } from 'pg';
+import { safeError } from './safe-error.js';
 import { attachDatabasePool } from '@vercel/functions';
 
 export function databaseOptions(env = process.env) {
@@ -13,7 +14,7 @@ export function databaseOptions(env = process.env) {
 }
 export function databasePool(env = process.env) {
   const pool = new Pool(databaseOptions(env));
-  pool.on('error', () => console.error('[database_connection_failure] Idle connection closed; check database health.'));
+  pool.on('error', error => console.error('[database_connection_failure]', safeError(error)));
   if (env.VERCEL === '1') attachDatabasePool(pool);
   return pool;
 }

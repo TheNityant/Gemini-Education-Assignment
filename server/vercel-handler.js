@@ -1,3 +1,4 @@
+import { safeError } from './safe-error.js';
 import { createApp } from './app.js';
 import { sessionStoreForEnvironment } from './runtime.js';
 
@@ -14,8 +15,8 @@ export function createVercelHandler({ getApp = async () => { if (!process.env.DA
       if (!endpoints.has(endpoint)) { res.statusCode = 404; res.setHeader('Content-Type', 'application/json'); return res.end(JSON.stringify({ error: 'API route not found.' })); }
       req.url = `/api/${endpoint}`;
       return await new Promise((resolve, reject) => { res.once('finish', resolve); res.once('close', resolve); app(req, res, reject); });
-    } catch {
-      console.error('[api_unavailable] Check server configuration and database connectivity.');
+    } catch (error) {
+      console.error('[api_unavailable]', safeError(error));
       if (!res.headersSent) { res.statusCode = 503; res.setHeader('Cache-Control', 'no-store'); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ error: 'The practice service is not configured or is temporarily unavailable. Please retry shortly.' })); }
     }
   }

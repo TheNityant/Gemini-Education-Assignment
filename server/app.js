@@ -1,4 +1,5 @@
 import express from 'express';
+import { safeError } from './safe-error.js';
 import helmet from 'helmet';
 import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
@@ -139,7 +140,7 @@ export function createApp({ config = configuration(), providers = { residentRepl
   }
   app.use((err, _req, res, _next) => {
     const status = err instanceof z.ZodError ? 400 : err.status || 500;
-    if (status >= 500 && !(err instanceof ProviderError)) console.error('[request_failure]', { category: /^[0-9A-Z]{5}$/.test(err.code || '') ? err.code : 'internal_error' });
+    if (status >= 500 && !(err instanceof ProviderError)) console.error('[request_failure]', safeError(err));
     res.status(status).json({ error: err instanceof z.ZodError ? 'Please check your input and try again.' : status === 413 ? 'Recording is too large. Use a shorter segment; your existing draft is safe.' : status < 500 || err instanceof ProviderError ? err.message : 'The session service is unavailable. Please retry; your draft has not been cleared.' });
   });
   return app;
