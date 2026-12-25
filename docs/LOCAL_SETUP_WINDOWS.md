@@ -114,3 +114,19 @@ npm start
 ```
 
 Then open http://localhost:3001. Keep NODE_ENV unset for a plain-HTTP localhost test; production secure cookies require HTTPS.
+
+## “This request must come from the practice application”
+
+An earlier Vite proxy configuration rewrote the browser-facing Host to the backend port, causing the API's origin check to reject legitimate local requests. Pull the fix, stop the running dev processes with Ctrl+C, and restart:
+
+```powershell
+git pull --ff-only origin main
+npm ci
+npm run dev
+```
+
+Open the exact frontend URL printed by Vite. The fixed proxy preserves Host; it does not disable the API origin protection.
+
+If `.env` already contains `APP_ORIGIN`, it must match your browser's exact origin, without a trailing slash. For example, `APP_ORIGIN=http://localhost:3000` matches that URL, but not `http://127.0.0.1:3000` or port 3002. You can remove an old APP_ORIGIN override for normal local development with the fixed proxy. Restart after changing `.env`.
+
+To begin speaking: select live practice, confirm fictional details only and press Begin conversation. After Margaret's opening, press Record a message, allow the microphone, speak, press Stop recording, review the transcript and press Send. Check Spoken replies to hear her response.

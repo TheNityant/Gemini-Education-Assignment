@@ -29,3 +29,7 @@
 4. Test personal distress and manually pause during inference and transcription. Confirm no late reply reopens the role play and no trainer notification is claimed.
 5. Complete a session and check every feedback quote against the transcript. Read actual provider usage, verify rate assumptions and update the note if needed.
 6. Check 375px/390px mobile, tablet, desktop, keyboard-only use and reduced motion. Record the final demo after these checks.
+
+## Local-origin regression fix
+
+The shorthand Vite proxy enabled Host rewriting, so a browser Origin on the frontend port did not match the backend's derived expected origin. The proxy now explicitly uses `changeOrigin: false`. A regression test starts a real Vite proxy and API, sends browser-style Origin headers, completes a scripted session/turn/finish, and confirms an unrelated Origin still receives 403. This test makes no provider calls. Current suite: 22 tests; the live-provider and rendered-review limitations above still apply.
