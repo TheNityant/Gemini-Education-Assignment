@@ -18,6 +18,13 @@
   --color-support-paper: #243330;
   --color-overlay: #101214d9;
   --color-transparent: transparent;
+  --paper: #f2eee5;
+  --paper-ink: #292c2b;
+  --paper-muted: #555b57;
+  --paper-faint: #656c66;
+  --paper-rule: #c7c7bb;
+  --paper-accent: #76501f;
+  --paper-highlight: #e7ddc7;
   --font-display: 'Hedvig Letters Serif', Georgia, serif;
   --font-body: 'Instrument Sans', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;

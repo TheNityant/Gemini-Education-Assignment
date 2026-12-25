@@ -35,6 +35,7 @@ test('actual composer appends recordings, restores drafts, survives failure and 
     if (url === '/api/config') return json({ liveAvailable: true, voiceAvailable: true });
     if (url === '/api/session') return failRestore ? json({ error: 'Temporary session service error.' }, 503) : json(session);
     if (url === '/api/pause') return json({ ...session, status: 'trainer', messages: [...session.messages, { id: 'support', role: 'trainer', text: 'Please pause and contact your real trainer.', at: Date.now() }] });
+    if (url === '/api/finish') return json({ ...session, status: 'completed', messages: [...session.messages, { id: 'student', role: 'student', text: submitted.at(-1), at: Date.now() }], feedback: { summary: 'Review your approach.', limitation: 'Wording only.', areas: [{ name: 'Consent', observed: [{ messageId: 'student', quote: submitted.at(-1) }], next: 'Keep offering a choice.' }] } });
     if (url === '/api/transcribe') return chunks.length ? json({ text: chunks.shift() }) : json({ error: 'Transcription unavailable.' }, 502);
     if (url === '/api/turn') {
       submitted.push(JSON.parse(options.body).text);
@@ -64,6 +65,7 @@ test('actual composer appends recordings, restores drafts, survives failure and 
   await type('My name is Alex.');
   await record();
   assert.equal(draft().value, 'My name is Alex.\nHello Margaret.');
+  assert.equal(document.activeElement, draft(), 'transcription focuses the enabled draft for review');
   await record();
   const expected = 'My name is Alex.\nHello Margaret.\nWould you like some soup?';
   assert.equal(draft().value, expected);
@@ -131,5 +133,16 @@ test('actual composer appends recordings, restores drafts, survives failure and 
   await settle(() => denyPermission(new Error('Permission denied')));
   assert.ok(document.querySelector('.trainer-panel'));
   assert.doesNotMatch(document.body.textContent, /Microphone access was not available/, 'late permission rejection must not overwrite the support state');
+
+  await act(async () => root.unmount());
+  await mount();
+  await type('Would you rather wait?');
+  await settle(() => button('Send').click());
+  await settle(() => button('Finish & reflect').click());
+  assert.ok(document.querySelector('.reflection'));
+  await settle(() => button('View this turn').click());
+  assert.equal(document.activeElement.id, 'turn-student', 'feedback evidence returns focus to the quoted student turn');
+  assert.ok(document.getElementById('turn-student').classList.contains('is-highlighted'));
+  assert.equal(document.getElementById('turn-student').querySelector('p').textContent, 'Would you rather wait?');
 
 });

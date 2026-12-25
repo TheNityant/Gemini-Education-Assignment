@@ -38,9 +38,11 @@ NVIDIA's own API and AssemblyAI Gateway remain explicit alternatives; they are n
 3. Listen to Margaret, stop/replay when needed, then reply. The server carries the full session history on every model turn; the browser cannot submit fabricated history.
 4. Try patient and forceful approaches. Margaret can decline. An apology can repair trust without obligating agreement.
 5. Use **Pause & seek trainer** anytime, or express personal distress. The simulation steps out of character and directs you to a real trainer. It cannot contact them.
-6. Finish and review communication, consent and dignity. Save the reflection or clear the session.
+6. Finish and review communication, consent and dignity. Use **View this turn** to revisit the exact words behind feedback. Save the reflection or clear the session.
 
 Microphone capture requires HTTPS or localhost and browser permission. Supported MediaRecorder types are selected at runtime. Denied microphone access, silent audio, service failures and expired sessions have recoverable UI states. No browser speech service is used as an undisclosed fallback.
+
+The interface pairs a graphite voice console with a paper-style transcript and collapsible resident brief. Spoken-language instructions guide natural delivery; exact vocal emotions are not controlled. See [voice scope and listening checks](docs/VOICE_DELIVERY.md) and [requirement review](docs/ASSIGNMENT_ACCEPTANCE.md).
 
 ## Build, verify, serve
 
