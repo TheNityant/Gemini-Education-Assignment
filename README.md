@@ -34,7 +34,7 @@ NVIDIA's own API and AssemblyAI Gateway remain explicit alternatives; they are n
 ## Use the prototype
 
 1. Start a session using fictional information only.
-2. The microphone level indicator reflects actual input. Click **Show transcript** while recording to expand the preview. Enable **Live captions** before recording for streaming words (uses streaming credits); it is off by default. See [live captions and limits](docs/LIVE_CAPTIONS.md). Record a segment (up to 45 seconds), stop, review/edit, and record more to append to the same draft. Send when ready (up to 6,000 characters). Typing is always available. Headphones avoid speaker feedback.
+2. Record a segment (up to 45 seconds), stop, review/edit, and record more to append to the same draft. Send when ready (up to 6,000 characters). Typing is always available. Headphones avoid speaker feedback.
 3. Listen to Margaret, stop/replay when needed, then reply. The server carries the full session history on every model turn; the browser cannot submit fabricated history.
 4. Try patient and forceful approaches. Margaret can decline. An apology can repair trust without obligating agreement.
 5. Use **Pause & seek trainer** anytime, or express personal distress. The simulation steps out of character and directs you to a real trainer. It cannot contact them.

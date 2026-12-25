@@ -51,3 +51,31 @@ test('offline walkthrough recognises food topic separately from shower consent a
   assert.match(pressure.reply, /choose|eat/i);
   assert.doesNotMatch(pressure.reply, /shower/);
 });
+
+test('reflection separates pressure from positive cues and preserves later repair', () => {
+  const s = { status: 'completed', messages: [message('resident', opening), message('student', 'Would you please hurry up? You must shower now.'), message('resident', 'Please let me choose.'), message('student', 'I am sorry. Would you prefer to wait?')] };
+  const f = feedback(s);
+  assert.equal(f.areas[1].concern.length, 1);
+  assert.equal(f.areas[1].observed.length, 1);
+  assert.equal(f.areas[1].observed[0].quote, s.messages[3].text);
+  assert.deepEqual(f.areas[1].observed[0].context, { messageId: s.messages[2].id, quote: s.messages[2].text });
+  assert.match(f.summary, /2 student turns/);
+  assert.match(f.summary, /later used an apology/);
+  assert.match(f.areas[1].practice, /sorry I rushed/);
+});
+
+test('reflection never rates a request for trainer support as pressure or consent', () => {
+  const s = { status: 'trainer', messages: [message('student', 'I am overwhelmed. You need to stop this exercise.')] };
+  const f = feedback(s);
+  assert.match(f.summary, /not a communication failure/);
+  assert.ok(f.areas.every(a => a.observed.length === 0 && !a.concern?.length));
+});
+
+test('reflection is bounded and does not invent evidence for an empty conversation', () => {
+  const empty = feedback({ status: 'completed', messages: [] });
+  assert.match(empty.summary, /No student turns/);
+  assert.ok(empty.areas.every(a => a.observed.length === 0));
+  const f = feedback({ status: 'completed', messages: Array.from({ length: 12 }, () => message('student', 'Would you prefer to wait?')) });
+  assert.equal(f.areas[1].observed.length, 2);
+  assert.match(f.summary, /12 student turns/);
+});

@@ -135,17 +135,6 @@ test('Lightning final-answer handling discards completed reasoning prefixes and 
   assert.doesNotMatch(logs.join(' '), /discarded-internal-fixture/);
 });
 
-test('live captions mint short-lived streaming-only tokens without returning the permanent key', async t => {
-  const { streamingToken } = await import('../server/providers.js');
-  const original = globalThis.fetch; let sent;
-  globalThis.fetch = async (url, options) => { sent = { url, options }; return new Response(JSON.stringify({ token: 'temporary-fixture' }), { headers: { 'Content-Type': 'application/json' } }); };
-  t.after(() => { globalThis.fetch = original; });
-  const result = await streamingToken({ assemblyKey: 'private-key', streamingModel: 'assemblyai-stt-3-7-realtime-agent' });
-  assert.equal(sent.url, 'https://token.assemblyai.com/v1/token');
-  assert.deepEqual(JSON.parse(sent.options.body), { product: 'streaming', expires_in_seconds: 10, max_session_duration_seconds: 60 });
-  assert.equal(JSON.stringify(result).includes('private-key'), false);
-});
-
 test('Margaret defaults to the documented older female voice and verifies the returned identity', async t => {
   assert.equal(configuration({}).voice, 'aai-charlotte');
   assert.equal(configuration({ ASSEMBLYAI_VOICE_ID: ' aai-nancy ' }).voice, 'aai-nancy');

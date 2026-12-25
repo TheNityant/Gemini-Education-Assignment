@@ -8,12 +8,12 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { opening, trainerMessage, message, signals, demoReply, feedback } from './scenario.js';
-import { configuration, replyAdapterVersion, ProviderError, residentReply, transcribe, synthesize, streamingToken } from './providers.js';
+import { configuration, replyAdapterVersion, ProviderError, residentReply, transcribe, synthesize } from './providers.js';
 import { repositoryFor, SESSION_TTL as TTL, expiredSession } from './session-repository.js';
 
 export const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const LEASE_MS = 180000;
-export function createApp({ config = configuration(), providers = { residentReply, transcribe, synthesize, streamingToken }, now = Date.now, sessionStore = new Map(), rateLimitEnabled = true, serveFrontend = true } = {}) {
+export function createApp({ config = configuration(), providers = { residentReply, transcribe, synthesize }, now = Date.now, sessionStore = new Map(), rateLimitEnabled = true, serveFrontend = true } = {}) {
   const app = express(), sessions = repositoryFor(sessionStore, now);
   const production = process.env.NODE_ENV === 'production';
   if (process.env.VERCEL === '1' || process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
@@ -105,16 +105,6 @@ export function createApp({ config = configuration(), providers = { residentRepl
     const task = await reserve(token, 'turn', () => {});
     try { res.json(await complete(token, task, s => { if (s.status === 'active') { s.status = 'completed'; s.endedAt = now(); } s.feedback ||= feedback(s); return publicSession(s); })); }
     finally { await release(token, task); }
-  });
-  app.post('/api/stream-token', find, async (req, res) => {
-    const token = req.cookies.margaret_session;
-    const task = await reserve(token, 'turn', s => { active(s); if (s.mode !== 'live' || !config.assemblyKey) throw new ProviderError('Live captions require live practice.', 409); if ((s.streamingTokensIssued || 0) >= 60) throw new ProviderError('Live caption limit reached. Use recording transcription.', 429); });
-    try {
-      // Count attempts before minting: provider success followed by a lost response
-      // must not allow unlimited token issuance for one exercise.
-      await complete(token, task, s => { s.streamingTokensIssued = (s.streamingTokensIssued || 0) + 1; });
-      res.json(await (providers.streamingToken || streamingToken)(config));
-    } finally { await release(token, task); }
   });
   app.post('/api/transcribe', find, express.raw({ type: ['audio/*', 'video/webm', 'application/octet-stream'], limit: MAX_AUDIO_BYTES }), async (req, res) => {
     const token = req.cookies.margaret_session;

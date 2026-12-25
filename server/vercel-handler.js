@@ -2,7 +2,7 @@ import { safeError } from './safe-error.js';
 import { createApp } from './app.js';
 import { sessionStoreForEnvironment } from './runtime.js';
 
-const endpoints = new Set(['health', 'config', 'session', 'turn', 'pause', 'finish', 'transcribe', 'speech', 'stream-token']);
+const endpoints = new Set(['health', 'config', 'session', 'turn', 'pause', 'finish', 'transcribe', 'speech']);
 export function createVercelHandler({ getApp = async () => { if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required for the Vercel API'); return createApp({ sessionStore: await sessionStoreForEnvironment(), serveFrontend: false }); } } = {}) {
   let application;
   return async function handler(req, res) {

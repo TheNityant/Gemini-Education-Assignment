@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, AudioLines, BookOpen, CheckCheck, ChevronDown, CircleHelp, Clock3, Download, HeartHandshake, LoaderCircle, LockKeyhole, MessageCircle, Mic, Pause, RotateCcw, Send, ShieldCheck, Square, Volume2, X } from 'lucide-react';
-import { microphonePreview, type MicrophonePreview } from './microphone';
 import type { Config, Session } from './types';
 
 class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
@@ -22,17 +21,10 @@ export default function App() {
   const [error, setError] = useState('');
   const [text, setText] = useState('');
   const [reflectionNote, setReflectionNote] = useState('');
-  useEffect(() => { setReflectionNote(''); setCaption(''); setCaptionExpanded(false); }, [session?.createdAt]);
+  useEffect(() => { setReflectionNote(''); }, [session?.createdAt]);
   const [consent, setConsent] = useState(false);
   const [autoVoice, setAutoVoice] = useState(true);
   const [recording, setRecording] = useState(false);
-  const [liveCaptions, setLiveCaptions] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
-  const [caption, setCaption] = useState('');
-  const [captionStatus, setCaptionStatus] = useState('');
-  const [captionExpanded, setCaptionExpanded] = useState(false);
-  const preview = useRef<MicrophonePreview | null>(null);
-  const previewAbort = useRef<AbortController | null>(null);
   const [recordedSeconds, setRecordedSeconds] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [playingId, setPlayingId] = useState('');
@@ -90,7 +82,7 @@ export default function App() {
   useEffect(() => {
     if (!session) return;
     if (!active) { setElapsed(Math.max(0, ((session.endedAt ?? session.messages.at(-1)!.at) - session.createdAt) / 1000)); return; }
-    const tick = () => { setElapsed(Math.max(0, (Date.now() - session.createdAt) / 1000)); if (Date.now() >= session.expiresAt) { epoch.current++; stopAudio(); discardRecording.current = true; previewAbort.current?.abort(); previewAbort.current = null; preview.current?.abort(); preview.current = null; recorder.current?.state === 'recording' && recorder.current.stop(); setSession(null); setBusy(''); setText(''); setView('practice'); setError('Your 30-minute practice expired. Start a new session.'); } };
+    const tick = () => { setElapsed(Math.max(0, (Date.now() - session.createdAt) / 1000)); if (Date.now() >= session.expiresAt) { epoch.current++; stopAudio(); discardRecording.current = true; recorder.current?.state === 'recording' && recorder.current.stop(); setSession(null); setBusy(''); setText(''); setView('practice'); setError('Your 30-minute practice expired. Start a new session.'); } };
     tick(); const id = window.setInterval(tick, 1000); return () => window.clearInterval(id);
   }, [session?.createdAt, active]);
   useEffect(() => {
@@ -100,7 +92,7 @@ export default function App() {
   }, [recording]);
   useEffect(() => { guide ? guideDialog.current?.showModal() : guideDialog.current?.close(); }, [guide]);
   useEffect(() => { confirmReset ? resetDialog.current?.showModal() : resetDialog.current?.close(); }, [confirmReset]);
-  useEffect(() => () => { audioRequest.current?.abort(); audio.current?.pause(); if (audioUrl.current) URL.revokeObjectURL(audioUrl.current); discardRecording.current = true; previewAbort.current?.abort(); previewAbort.current = null; preview.current?.abort(); preview.current = null; if (recorder.current?.state === 'recording') recorder.current.stop(); stream.current?.getTracks().forEach(t => t.stop()); }, []);
+  useEffect(() => () => { audioRequest.current?.abort(); audio.current?.pause(); if (audioUrl.current) URL.revokeObjectURL(audioUrl.current); discardRecording.current = true; if (recorder.current?.state === 'recording') recorder.current.stop(); stream.current?.getTracks().forEach(t => t.stop()); }, []);
 
   function stopAudio() {
     audioRequest.current?.abort(); audioRequest.current = null;
@@ -111,7 +103,7 @@ export default function App() {
   function reportError(value: unknown) {
     const problem = value instanceof Error ? value : new Error('The request failed. Please try again.');
     if (problem instanceof ApiError && problem.status === 401) {
-      epoch.current++; stopAudio(); discardRecording.current = true; previewAbort.current?.abort(); previewAbort.current = null; preview.current?.abort(); preview.current = null;
+      epoch.current++; stopAudio(); discardRecording.current = true;
       if (recorder.current?.state === 'recording') recorder.current.stop();
       setSession(null); setText(''); setElapsed(0); setView('practice'); setBusy('');
     }
@@ -150,7 +142,7 @@ export default function App() {
     catch (e) { if (turnEpoch === epoch.current) reportError(e); } finally { if (turnEpoch === epoch.current) setBusy(''); }
   }
   async function finish(pause = false) {
-    epoch.current++; stopAudio(); discardRecording.current = true; previewAbort.current?.abort(); previewAbort.current = null; preview.current?.abort(); preview.current = null;
+    epoch.current++; stopAudio(); discardRecording.current = true;
     if (recorder.current?.state === 'recording') recorder.current.stop();
     setBusy(pause ? 'Pausing the exercise' : 'Preparing your reflection'); setError('');
     try { const s = await api<Session>(pause ? 'pause' : 'finish', {}); setSession(s); if (!pause) setView('reflection'); if (pause && s.mode === 'live' && config?.voiceAvailable && autoVoice) void speak(s.messages.at(-1)!.id); }
@@ -170,15 +162,12 @@ export default function App() {
       const micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false });
       if (permissionEpoch !== epoch.current) { micStream.getTracks().forEach(t => t.stop()); return; }
       stream.current = micStream;
-      setCaption(''); setCaptionStatus(''); previewAbort.current = new AbortController(); if (liveCaptions) setBusy('Connecting live captions');
-      try { preview.current = await microphonePreview(micStream, liveCaptions, level => { if (permissionEpoch === epoch.current) setMicLevel(level); }, value => { if (permissionEpoch === epoch.current) setCaption(value); }, value => { if (permissionEpoch === epoch.current) setCaptionStatus(value); }, previewAbort.current.signal); } catch { setCaptionStatus('Text will appear after stop.'); }
-      if (permissionEpoch !== epoch.current) { previewAbort.current?.abort(); previewAbort.current = null; preview.current?.abort(); preview.current = null; micStream.getTracks().forEach(t => t.stop()); return; }
       const mimeType = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported(t));
       const rec = new MediaRecorder(micStream, mimeType ? { mimeType } : undefined); recorder.current = rec;
       const recordingEpoch = epoch.current;
       const chunks: BlobPart[] = []; discardRecording.current = false;
       rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
-      rec.onerror = () => { if (recordingEpoch !== epoch.current) { micStream.getTracks().forEach(t => t.stop()); return; } discardRecording.current = true; previewAbort.current?.abort(); previewAbort.current = null; preview.current?.abort(); preview.current = null; setError('Recording stopped unexpectedly. Please retry or type your message.'); if (rec.state === 'recording') rec.stop(); stream.current?.getTracks().forEach(t => t.stop()); setRecording(false); setBusy(''); };
+      rec.onerror = () => { if (recordingEpoch !== epoch.current) { micStream.getTracks().forEach(t => t.stop()); return; } discardRecording.current = true; setError('Recording stopped unexpectedly. Please retry or type your message.'); if (rec.state === 'recording') rec.stop(); stream.current?.getTracks().forEach(t => t.stop()); setRecording(false); setBusy(''); };
       rec.onstop = async () => {
         micStream.getTracks().forEach(t => t.stop());
         if (stream.current === micStream) stream.current = null;
@@ -186,11 +175,7 @@ export default function App() {
         setRecording(false);
         if (discardRecording.current || recordingEpoch !== epoch.current) return;
         setBusy('Transcribing your recording');
-        const currentPreview = preview.current; preview.current = null;
         try {
-          const liveText = await currentPreview?.finish();
-          if (recordingEpoch !== epoch.current) return;
-          if (liveText) { focusDraft.current = true; setText(previous => [previous.trimEnd(), liveText].filter(Boolean).join('\n')); setCaption(liveText); return; }
           const blob = new Blob(chunks, { type: rec.mimeType });
           if (blob.size > 4 * 1024 * 1024) throw new Error('This recording is too large. Record a shorter segment; your existing draft is safe.');
           const response = await fetch('/api/transcribe', { method: 'POST', headers: { 'Content-Type': rec.mimeType }, body: blob });
@@ -210,7 +195,7 @@ export default function App() {
   }
 
   const lastResident = session?.messages.filter(m => m.role === 'resident').at(-1);
-  const voiceHeading = recording ? 'Listening.' : busy === 'Requesting microphone access' ? 'Allow microphone access.' : busy === 'Connecting live captions' ? 'Connecting captions.' : busy === 'Transcribing your recording' ? 'Writing your words.' : busy === 'Margaret is considering your words' ? 'A moment for Margaret.' : speechLoading ? 'Preparing her voice.' : playingId ? 'Margaret is speaking.' : text.trim() ? 'Review your words.' : 'Your turn.';
+  const voiceHeading = recording ? 'Listening.' : busy === 'Requesting microphone access' ? 'Allow microphone access.' : busy === 'Transcribing your recording' ? 'Writing your words.' : busy === 'Margaret is considering your words' ? 'A moment for Margaret.' : speechLoading ? 'Preparing her voice.' : playingId ? 'Margaret is speaking.' : text.trim() ? 'Review your words.' : 'Your turn.';
   const reviewEvidence = (id: string) => { setFocusedMessage(id); setView('practice'); };
   const status = recording ? 'Listening to you' : busy || (speechLoading ? 'Preparing Margaret’s voice' : playingId ? 'Margaret is speaking' : session?.status === 'trainer' ? 'Exercise paused for support' : active ? 'Your turn, take your time' : 'Ready when you are');
   return <>
@@ -235,7 +220,7 @@ export default function App() {
         <section className="practice-panel" aria-label={view === 'reflection' ? 'Session feedback' : 'Conversation with Margaret'}>
           {booting ? <div className="loading-room" role="status"><LoaderCircle className="spin" /><p>Preparing your practice room…</p></div> : bootFailed ? <div className="setup"><h2>Let’s reconnect.</h2><p className="setup-description">We couldn’t check for your existing session. Your draft hasn’t been cleared.</p><button className="primary-button start-button" onClick={() => { setError(''); setBootAttempt(n => n + 1); }}>Retry connection <RotateCcw size={17} /></button></div> : view === 'reflection' && session?.feedback ? <div className="reflection">
             <div className="reflection-heading"><span className="reflection-icon"><CheckCheck size={26} /></span><h2>Your words, revisited.</h2><p>{session.feedback.summary}</p></div>
-            <div className="feedback-areas">{session.feedback.areas.map(area => <section key={area.name} className="feedback-area"><div className="feedback-title"><h3>{area.name}</h3><span>{area.observed.length ? 'Language observed' : 'Try next time'}</span></div>{area.observed.slice(0, 2).map(e => <div className="evidence" key={e.messageId}><blockquote>“{e.quote}”</blockquote><button className="evidence-link" onClick={() => reviewEvidence(e.messageId)}>View this turn <ArrowRight size={14} /></button></div>)}{area.concern?.slice(0, 2).map(e => <div className="concern" key={e.messageId}><strong>Pressure to revisit</strong><blockquote>“{e.quote}”</blockquote><button className="evidence-link" onClick={() => reviewEvidence(e.messageId)}>View this turn <ArrowRight size={14} /></button></div>)}<p>{area.next}</p></section>)}</div>
+            <div className="feedback-areas">{session.feedback.areas.map(area => <section key={area.name} className="feedback-area"><div className="feedback-title"><h3>{area.name}</h3><span>{area.observed.length ? 'Language observed' : 'Try next time'}</span></div>{area.observed.slice(0, 2).map(e => <div className="evidence" key={e.messageId}><blockquote>“{e.quote}”</blockquote>{e.explanation && <p className="evidence-explanation">{e.explanation}</p>}{e.context && <details className="evidence-context"><summary>What Margaret said before this</summary><blockquote>“{e.context.quote}”</blockquote><button className="evidence-link" onClick={() => reviewEvidence(e.context!.messageId)}>View Margaret’s turn <ArrowRight size={14} /></button></details>}<button className="evidence-link" onClick={() => reviewEvidence(e.messageId)}>View this turn <ArrowRight size={14} /></button></div>)}{area.concern?.slice(0, 2).map(e => <div className="concern" key={e.messageId}><strong>Pressure to revisit</strong><blockquote>“{e.quote}”</blockquote>{e.explanation && <p className="evidence-explanation">{e.explanation}</p>}{e.context && <details className="evidence-context"><summary>What Margaret said before this</summary><blockquote>“{e.context.quote}”</blockquote><button className="evidence-link" onClick={() => reviewEvidence(e.context!.messageId)}>View Margaret’s turn <ArrowRight size={14} /></button></details>}<button className="evidence-link" onClick={() => reviewEvidence(e.messageId)}>View this turn <ArrowRight size={14} /></button></div>)}<p>{area.next}</p>{area.practice && <div className="practice-phrase"><span>A phrase to try</span><p>{area.practice}</p></div>}</section>)}</div>
             <div className="personal-reflection"><label htmlFor="reflection-note">What would you say differently next time?</label><p id="reflection-help">Write one phrase you would try. Use fictional details only. Included in Save reflection; kept on this page until you leave or start again.</p><textarea id="reflection-note" value={reflectionNote} maxLength={800} rows={3} aria-describedby="reflection-help" placeholder="Next time, I would…" onChange={e => setReflectionNote(e.target.value)} /></div><p className="feedback-limit">{session.feedback.limitation}</p><div className="reflection-actions"><button className="primary-button" onClick={() => setConfirmReset(true)}><RotateCcw size={17} /> Practise again</button><button className="secondary-button" onClick={download}><Download size={17} /> Save reflection</button></div>
           </div> : !session ? <div className="setup">
             <h2>Before you begin.</h2><p className="setup-description">You are the student. Margaret is the resident. Take the conversation at her pace.</p>
@@ -250,7 +235,7 @@ export default function App() {
             {session.status === 'trainer' ? <div className="trainer-panel"><ShieldCheck size={22} /><div><h3>Your wellbeing comes first.</h3><p>Contact your real trainer or supervisor. This prototype cannot notify them for you.</p><button className="secondary-button" disabled={blocked} onClick={() => setView('reflection')}>Review this session <ArrowRight size={16} /></button></div></div> : session.status === 'completed' ? <div className="session-ended"><p>This conversation has ended.</p><button className="primary-button" onClick={() => setView('reflection')}>View your reflection <ArrowRight size={17} /></button></div> : <div className="composer">
               <div className="composer-status" role="status"><span>{recording ? <Mic size={15} /> : playingId ? <AudioLines size={15} /> : <MessageCircle size={15} />}{status}{recording && ` (${duration(recordedSeconds)} / 00:45)`}</span>{(playingId || speechLoading) && <button className="text-button" onClick={stopAudio}><Square size={13} /> Stop voice</button>}<button className="text-button" disabled={busy === 'Pausing the exercise'} onClick={() => void finish(true)}><Pause size={16} /> Pause & seek trainer</button></div>
               <div className="voice-stage"><h2 aria-hidden="true">{voiceHeading}</h2><p className="latest-label">Margaret’s latest words</p><blockquote className="latest-words" aria-hidden="true">“{lastResident?.text}”</blockquote><div className="voice-control"><button className={`secondary-button mic-button ${recording ? 'is-recording' : ''}`} disabled={Boolean(busy) || session.mode !== 'live' || !config?.voiceAvailable} onClick={() => void record()} title={session.mode === 'demo' ? 'Microphone is available in live practice' : undefined}>{recording ? <Square size={17} /> : <Mic size={17} />}<span className="sr-only">{recording ? 'Stop recording' : text.trim() ? 'Add recording' : 'Record a message'}</span></button><span className="voice-control-label" aria-hidden="true">{recording ? 'Stop recording' : text.trim() ? 'Add recording' : 'Record a message'}</span></div></div>
-              <div className="microphone-preview"><label className="checkbox-label"><input type="checkbox" checked={liveCaptions} disabled={recording || Boolean(busy)} onChange={e => setLiveCaptions(e.target.checked)} /> Live captions <span className="caption-cost">uses streaming credits</span></label>{recording && <><button className="level-control" aria-expanded={captionExpanded} aria-controls="live-caption-preview" onClick={() => setCaptionExpanded(value => !value)}><span className="level-track" aria-hidden="true"><span style={{ width: `${Math.round(micLevel * 100)}%` }} /></span><span>{captionExpanded ? 'Hide transcript' : 'Show transcript'}</span></button><p className="caption-status">{captionStatus}</p></>}{(recording || caption) && <div id="live-caption-preview" hidden={!captionExpanded} className="caption-preview"><p>{caption || (liveCaptions ? 'Your words will appear here as you speak.' : 'Live captions are off. Your transcript appears after you stop.')}</p><span>Provisional words may change. Review the draft before sending.</span></div>}</div><label htmlFor="student-message">Review or type your words</label><textarea ref={input} id="student-message" value={text} onChange={e => setText(e.target.value)} placeholder="Hello Margaret, my name is…" aria-describedby="draft-help" aria-invalid={draftTooLong} disabled={Boolean(busy) || recording} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void send(); } }} />
+              <label htmlFor="student-message">Your message</label><textarea ref={input} id="student-message" value={text} onChange={e => setText(e.target.value)} placeholder="Hello Margaret, my name is…" aria-describedby="draft-help" aria-invalid={draftTooLong} disabled={Boolean(busy) || recording} onKeyDown={e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void send(); } }} />
               <div className="composer-actions"><span className="character-count">{text.length.toLocaleString()}/6,000 characters</span><button className="primary-button send-button" aria-busy={busy === 'Margaret is considering your words'} disabled={blocked || recording || !text.trim() || draftTooLong} onClick={() => void send()}><Send size={17} /> Send</button></div><p id="draft-help" className="composer-hint" role={draftTooLong ? 'alert' : undefined}>{draftTooLong ? 'Over 6,000 characters. Shorten your draft before sending; nothing has been removed.' : busy || (recording ? 'Press stop when you finish. Review the transcript before sending.' : 'New recordings add to this draft. Review, then send. Ctrl / ⌘ + Enter also sends.')}</p>
             </div>}
           </>}

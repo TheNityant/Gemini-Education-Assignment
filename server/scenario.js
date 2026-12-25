@@ -41,15 +41,29 @@ export function demoReply(session, text) {
 
 export function feedback(session) {
   const turns = session.messages.filter(m => m.role === 'student');
-  const evidence = key => turns.filter(m => signals(m.text)[key]).map(m => ({ messageId: m.id, quote: m.text }));
-  const force = evidence('force');
+  const assessed = turns.map(m => ({ ...m, cues: signals(m.text) })).filter(m => !m.cues.distress);
+  const evidence = (key, explanation) => assessed.filter(m => m.cues[key] && !m.cues.force).slice(-2).map(m => {
+    const index = session.messages.findIndex(turn => turn.id === m.id);
+    const previous = session.messages[index - 1];
+    return { messageId: m.id, quote: m.text, explanation,
+      ...(previous?.role === 'resident' ? { context: { messageId: previous.id, quote: previous.text } } : {}) };
+  });
+  const force = assessed.filter(m => m.cues.force).slice(0, 2).map(m => ({ messageId: m.id, quote: m.text, explanation: 'This wording directs Margaret rather than leaving her a voluntary choice. A polite phrase elsewhere in the same message does not remove that pressure.' }));
+  const empathy = evidence('empathy', 'This wording acknowledges a concern or invites Margaret to explain. Check her reply before deciding what to offer next.');
+  const consent = evidence('consent', 'This wording offers a choice or asks permission. It is an invitation, not evidence that Margaret agreed.');
+  const dignity = evidence('dignity', 'This wording brings comfort, privacy or control into the conversation. Naming these needs is a starting point; check what Margaret actually prefers.');
+  const firstPressure = assessed.findIndex(m => m.cues.force);
+  const repair = firstPressure >= 0 && assessed.slice(firstPressure + 1).some(m => !m.cues.force && /\b(sorry|apologi[sz]e)\b/i.test(m.text));
+  const count = turns.length;
+  const overview = !count ? 'No student turns to review. Start a new practice when you feel ready.' :
+    `Across your ${count} student ${count === 1 ? 'turn' : 'turns'}, ${force.length ? 'some wording introduced pressure.' : consent.length ? 'you used wording that invited choice.' : 'an explicit invitation to choose is a useful next step.'}${repair ? ' You later used an apology; that can open a repair, but does not erase the earlier pressure.' : ''} A shower agreement is not the measure of success.`;
   return {
-    summary: !turns.length ? 'No student turns to assess. Start a new practice when you feel ready.' : session.status === 'trainer' ? 'The exercise paused for trainer support. Taking a pause is appropriate; review the conversation with your trainer.' : 'Reflect on how you listened and protected choice. A shower agreement is not the measure of success.',
+    summary: session.status === 'trainer' ? 'The exercise paused for trainer support. Taking a pause is appropriate. Review any earlier dialogue with your trainer; asking for help is not a communication failure.' : overview,
     areas: [
-      { name: 'Communication', observed: evidence('empathy'), next: evidence('empathy').length ? 'Keep using one clear question at a time and leave room for a reply.' : 'Try an open question, acknowledge the concern, and allow time to answer.' },
-      { name: 'Consent', observed: evidence('consent'), concern: force, next: force.length ? 'Replace urgency or instructions with a genuine choice. Accept a refusal without pressure.' : 'Check specific permission before each next step; do not treat a question or reassurance as agreement.' },
-      { name: 'Dignity', observed: evidence('dignity'), next: evidence('dignity').length ? 'Follow through on privacy and comfort while preserving Margaret’s control.' : 'Ask what would help Margaret feel comfortable and protect her privacy.' },
+      { name: 'Communication', observed: empathy, next: empathy.length ? 'You invited explanation or acknowledged a concern. Next time, follow the concern Margaret names with one question, then give her room to answer.' : 'No clear acknowledgement or open invitation was identified in this short review. That does not prove you did not listen; try asking directly about her concern.', practice: '“What is worrying you about that, Margaret?”' },
+      { name: 'Consent', observed: consent, concern: force, next: force.length ? 'Revisit the quoted instruction before moving on. Offer a real option to wait, and accept the answer. An apology can help repair trust without securing consent.' : consent.length ? 'You invited choice. Keep checking specific permission for each proposal; agreeing to tea or a warmer room does not mean agreeing to a shower.' : 'Make the option to decline explicit before proposing the next step. A question alone does not establish agreement.', practice: force.length ? '“I’m sorry I rushed you. We can leave the shower for now. What would you prefer?”' : '“Would you prefer to leave the shower for now?”' },
+      { name: 'Dignity', observed: dignity, next: dignity.length ? 'You referred to comfort, privacy or control. Ask Margaret which detail matters to her instead of assuming that your proposed solution will suit her.' : 'No clear privacy or comfort wording was identified. Ask what would help, without assuming a preference or promising care you cannot provide.', practice: '“What would help you feel more comfortable?”' },
     ],
-    limitation: 'Formative prompts based on wording, not a clinical assessment or a validated score. Tone of voice and non-verbal behaviour are not assessed. Review with a trainer.',
+    limitation: 'A brief, rule-based reflection on selected wording from this session, not a clinical assessment or a validated score. It can miss context, sarcasm and negation. Suggested phrases are alternatives to practise, not things you already said. Tone of voice and non-verbal behaviour are not assessed. Review with a trainer.',
   };
 }

@@ -400,12 +400,10 @@ footer > span:first-child { font: 18px var(--font-display); letter-spacing: -.05
   .composer textarea { font-size: 16px; }
   .voice-stage h2 { font-size: 30px; }
 }
-.microphone-preview { margin-block: 12px 16px; }
-.microphone-preview .checkbox-label { align-items: center; flex-wrap: wrap; }
-.caption-cost, .caption-status { color: var(--color-muted); font-size: 12px; }
-.level-control { width: 100%; min-height: 44px; gap: 16px; padding: 8px 0; background: var(--color-transparent); color: var(--color-ink); font-size: 13px; }
-.level-track { flex: 1; height: 12px; background: var(--color-raised); overflow: hidden; }
-.level-track > span { display: block; height: 100%; background: var(--color-accent); }
-.caption-preview { max-height: 220px; overflow-y: auto; padding: 16px; margin-top: 12px; border: 1px solid var(--color-rule); }
-.caption-preview p { font-size: 16px; line-height: 1.6; white-space: pre-wrap; }
-.caption-preview > span { display: block; margin-top: 12px; color: var(--color-muted); font-size: 12px; }
+
+/* Evidence-led reflection: keep the source visible and context optional. */
+.evidence-explanation, .evidence-context { font-size: 13px; line-height: 1.65; color: var(--color-muted); margin-top: 12px; }
+.evidence-context summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.practice-phrase { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--color-rule); }
+.practice-phrase > span { font-size: 11px; color: var(--color-faint); }
+.practice-phrase > p { margin-top: 8px; font-size: 14px; line-height: 1.65; }
