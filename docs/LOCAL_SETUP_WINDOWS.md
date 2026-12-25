@@ -235,3 +235,24 @@ The server validates the final object, discards any completed leading reasoning 
 After pulling, retain your keys and provider/base URL, set the exact model ID, restart the backend and run npm run diagnose:llm. The report now includes finishReason, contentPresent, reasoningPresent and formatIssue (when invalid), so a token-limit response can be distinguished from invalid JSON/schema. These are metadata only; no generated reasoning is printed. A passing synthetic format check does not replace a real conversation/voice test.
 
 Provider references: https://docs.tokenfactory.nebius.com/ai-models-inference/json and NVIDIA's model card at https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4/blob/main/README.md .
+
+## Diagnostic succeeds but the website still shows the old error
+
+HTTP 200 alone is not a format pass: the standalone report must also say validReplyFormat: true. A failed live attempt after the Lightning compatibility patch logs provider_output_failure with a reference and a fixed issue category. The old pre-patch unusable-reply error had no reference, so seeing that exact old text can indicate an older backend or an old banner retained by the dev frontend. It is not proof by itself.
+
+Stop all existing frontend/backend terminals using Ctrl+C. Pull the update, run npm run dev once, and reload the browser with Ctrl+F5. Dismiss an old banner and send a fresh short fictional message.
+
+With the app running, use a second terminal in the project folder:
+
+```powershell
+npm run diagnose:app
+```
+
+This targets http://localhost:3000 through the frontend proxy. For another origin, pass it explicitly, for example npm run diagnose:app -- http://localhost:3002 . The check compares the backend reply-adapter version with this checkout before making a model call. If the backend matches, it starts a separate fictional session, sends one short model turn, reports the result without dialogue/cookies, and clears only that test session. One normal model call may be billed; no recording or TTS call is made. Your browser's session is not read or changed.
+
+- staleBackend true: stop the older backend process and restart from the current checkout.
+- validApplicationReply true: the API path handled that fictional turn. A browser-specific, existing-history or intermittent issue still needs a fresh reproduction.
+- turnStatus 502: share the returned error/reference and the backend's matching provider_output_failure line.
+- Configuration differs: check the environment of the running backend rather than assuming a separate CLI process uses the same settings.
+
+This is API verification, not a rendered-browser/microphone/voice-quality test. The current startup log prints Reply adapter: lightning-schema-v1.

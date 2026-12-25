@@ -72,3 +72,8 @@ The user supplied the exact Nebius catalogue ID nvidia/Nemotron-3_5-Lightning an
 Application and diagnostics share one output inspector. Regression cases cover clean/fenced final JSON, text-part content, completed leading reasoning blocks being discarded, rejection of unclosed/mixed reasoning, token-limit output, unknown schema fields and reasoning-only content. No reasoning or raw generated content is logged or included in diagnostic failures. The exact live result remains pending a real-key retry; fixtures do not prove provider acceptance. The earlier one-page note's Gateway/Nano pricing assumptions must be updated for the final selected Nebius model before submission.
 
 Lightning compatibility validation: 35 tests passed, TypeScript and production build passed. Real-key diagnostics remain pending.
+
+
+## Standalone diagnostic versus running application
+
+The user reports HTTP 200 from the standalone check while the earlier banner remains visible; complete live format/failure metadata is not yet supplied. No root cause is asserted from that report alone. The backend now reports replyAdapterVersion, and diagnose:app compares it before creating a test session. Its regression tests exercise successful and failed model turns through a real local API, preserve an unrelated browser cookie/session, remove only the diagnostic session, omit generated text/keys/cookies, and detect an old backend without an inference call. This does not replace a real-key or browser test. The previous Lightning commit's GitHub CI completed successfully.

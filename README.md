@@ -25,6 +25,8 @@ NEBIUS_MODEL=EXACT_MODEL_ID_FROM_TOKEN_FACTORY
 
 Keep your actual `ASSEMBLYAI_API_KEY` for STT/TTS. Do not paste a Token Factory key into `ASSEMBLYAI_API_KEY` or `NVIDIA_API_KEY`. “NVIDIA Nemotron” is the model family; it does not identify the API provider serving it. Token Factory uses Bearer authentication and its own model IDs. `NEBIUS_MODEL` overrides an old `LLM_MODEL` setting.
 
+If the standalone diagnostic succeeds but the website fails, keep the app running and use `npm run diagnose:app` in a second terminal to compare the running backend and test an isolated fictional API session. It may make one billed model call; it does not touch your browser conversation.
+
 Run `npm run models:llm` to list Nemotron IDs from your selected provider's catalogue, then `npm run diagnose:llm` to test fixed fictional inputs. Listing a model does not prove inference access or credits. Your model/voice access and real voice suitability still require acceptance. Never put keys in a `VITE_` variable or commit `.env`.
 
 NVIDIA's own API and AssemblyAI Gateway remain explicit alternatives; they are not interchangeable with Token Factory. AssemblyAI's transcription free tier does not include Gateway. See [Token Factory setup](docs/LOCAL_SETUP_WINDOWS.md#nebius-token-factory-routing-fix).

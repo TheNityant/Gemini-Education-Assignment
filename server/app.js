@@ -7,7 +7,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { opening, trainerMessage, message, signals, demoReply, feedback } from './scenario.js';
-import { configuration, ProviderError, residentReply, transcribe, synthesize } from './providers.js';
+import { configuration, replyAdapterVersion, ProviderError, residentReply, transcribe, synthesize } from './providers.js';
 
 const TTL = 30 * 60 * 1000;
 export function createApp({ config = configuration(), providers = { residentReply, transcribe, synthesize }, now = Date.now, sessionStore = new Map(), rateLimitEnabled = true } = {}) {
@@ -43,7 +43,7 @@ export function createApp({ config = configuration(), providers = { residentRepl
   };
   const active = s => { if (s.status !== 'active') throw new ProviderError('This practice has ended. Start a new session to continue.', 409); };
   app.get('/api/health', (_req, res) => res.json({ ok: true }));
-  app.get('/api/config', (_req, res) => res.json({ liveAvailable: Boolean(config.llmKey && config.model), voiceAvailable: Boolean(config.assemblyKey), model: config.model, llmProvider: config.llmProvider, maximumTurns: 30, maximumRecordingSeconds: 45 }));
+  app.get('/api/config', (_req, res) => res.json({ liveAvailable: Boolean(config.llmKey && config.model), voiceAvailable: Boolean(config.assemblyKey), model: config.model, replyAdapterVersion, llmProvider: config.llmProvider, maximumTurns: 30, maximumRecordingSeconds: 45 }));
   app.post('/api/session', (req, res) => {
     const { mode } = z.object({ mode: z.enum(['demo', 'live']) }).strict().parse(req.body);
     if (mode === 'live' && !config.llmKey) throw new ProviderError('Live AI is not configured. Choose offline practice or configure the server API key.', 503);

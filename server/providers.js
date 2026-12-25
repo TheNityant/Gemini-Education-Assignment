@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { randomUUID } from 'node:crypto';
 import { persona, signals } from './scenario.js';
 
+export const replyAdapterVersion = 'lightning-schema-v1';
+
 export class ProviderError extends Error { constructor(message, status = 502) { super(message); this.status = status; } }
 export function configuration(env = process.env) {
   const requested = env.LLM_PROVIDER?.trim().toLowerCase() || (env.NEBIUS_API_KEY || env.TOKEN_FACTORY_API_KEY ? 'nebius' : 'assemblyai');

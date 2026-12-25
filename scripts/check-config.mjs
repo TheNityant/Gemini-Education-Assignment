@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { configuration } from '../server/providers.js';
+import { configuration, replyAdapterVersion } from '../server/providers.js';
 
 try {
   const config = configuration();
@@ -14,6 +14,7 @@ try {
   console.log(JSON.stringify({
     envFileFound: existsSync(path),
     provider: config.llmProvider,
+    replyAdapterVersion,
     model: model || '(not configured)',
     endpoint: config.llmUrl,
     modelKeyConfigured: Boolean(config.llmKey),
