@@ -59,3 +59,8 @@ Added a combined voice-turn API test using the real adapters with simulated upst
 Latest observed remote CI for e0513296d6ae86ebdcd42438b653caff9d56bdb3 completed successfully. The user’s subsequent real request was classified access_not_enabled for model. AssemblyAI’s official support documentation says free-tier accounts do not have LLM Gateway access. Whether that account is free-tier or has a narrower model restriction still needs confirmation; no paid billing was enabled. Existing NVIDIA configuration is documented as an alternative, requiring the user’s local account/key. Rendered redesign/mobile and physical microphone/voice acceptance remain pending.
 
 Requirement-review final run: 32 tests passed, production build and static UI lint passed (0 failures/reflexes/warnings). No real provider or rendered-browser acceptance is claimed.
+
+
+## Token Factory provider correction
+
+The user clarified that their Nemotron key belongs to Nebius Token Factory. Previous assemblyai/nvidia settings target different providers and cannot use that entitlement. Added explicit nebius/tokenfactory selection, separate Nebius key, official HTTPS base URL/regional override, exact configurable model ID, Bearer authentication and shared auth for the diagnostic. Unknown provider names fail instead of silently using AssemblyAI. The API/model catalogue command and environment guide identify the selected host without printing credentials. Provider contract tests verify Nebius URL, key separation, Bearer auth, exact model/case and regional override. No live account/key is available here; real acceptance remains pending the user's configuration.

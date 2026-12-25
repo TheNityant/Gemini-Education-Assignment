@@ -14,13 +14,20 @@ npm run dev
 
 Open http://localhost:3000. The Vite frontend proxies `/api` to the Node API on port 3001. No credentials are needed for the explicitly labelled **offline text walkthrough**.
 
-**Account access matters:** AssemblyAI’s free-tier transcription credits do not include LLM Gateway. If you are on that tier, use the already implemented NVIDIA model adapter with an account/key you can access, or verify existing Gateway access. Do not assume one working STT key grants model or TTS access. See [provider access notes](docs/ASSIGNMENT_ACCEPTANCE.md#current-live-blocker).
+The selected reply provider is **Nebius Token Factory**, with AssemblyAI for transcription and speech output. These are separate services with separate keys. Configure:
 
-For the complete voice prototype, set `ASSEMBLYAI_API_KEY` in `.env`, restart, and choose **Live conversation**. AssemblyAI supplies speech transcription, its LLM Gateway supplies `nemotron-nano-9b-v2`, and its TTS API speaks Margaret’s replies. Confirm that your account can access all three products and has credits. Never put a key in a `VITE_` variable or commit `.env`.
+```dotenv
+LLM_PROVIDER=nebius
+NEBIUS_API_KEY=YOUR_TOKEN_FACTORY_KEY
+NEBIUS_BASE_URL=https://api.tokenfactory.nebius.com/v1
+NEBIUS_MODEL=EXACT_MODEL_ID_FROM_TOKEN_FACTORY
+```
 
-To use NVIDIA for the conversational model instead, set `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, and an account-supported `LLM_MODEL`. The example Nano model ID must be checked against your current NVIDIA account. AssemblyAI still supplies transcription and speech output. Provider models and voice IDs are configurable; the default `aai-mary` catalogue voice needs an audition before final submission.
+Keep your actual `ASSEMBLYAI_API_KEY` for STT/TTS. Do not paste a Token Factory key into `ASSEMBLYAI_API_KEY` or `NVIDIA_API_KEY`. “NVIDIA Nemotron” is the model family; it does not identify the API provider serving it. Token Factory uses Bearer authentication and its own model IDs. `NEBIUS_MODEL` overrides an old `LLM_MODEL` setting.
 
-If a reply fails with provider HTTP 400, run `npm run diagnose:llm` locally and inspect/share its redacted report. It uses fixed fictional input and at most two small billed model calls; see [diagnostic instructions](docs/LOCAL_SETUP_WINDOWS.md#diagnose-a-provider-http-400).
+Run `npm run models:llm` to list Nemotron IDs from your selected provider's catalogue, then `npm run diagnose:llm` to test fixed fictional inputs. Listing a model does not prove inference access or credits. Your model/voice access and real voice suitability still require acceptance. Never put keys in a `VITE_` variable or commit `.env`.
+
+NVIDIA's own API and AssemblyAI Gateway remain explicit alternatives; they are not interchangeable with Token Factory. AssemblyAI's transcription free tier does not include Gateway. See [Token Factory setup](docs/LOCAL_SETUP_WINDOWS.md#nebius-token-factory-routing-fix).
 
 ## Use the prototype
 

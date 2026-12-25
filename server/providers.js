@@ -5,20 +5,30 @@ import { persona, signals } from './scenario.js';
 
 export class ProviderError extends Error { constructor(message, status = 502) { super(message); this.status = status; } }
 export function configuration(env = process.env) {
-  const direct = env.LLM_PROVIDER?.trim().toLowerCase() === 'nvidia';
+  const requested = env.LLM_PROVIDER?.trim().toLowerCase() || (env.NEBIUS_API_KEY || env.TOKEN_FACTORY_API_KEY ? 'nebius' : 'assemblyai');
+  const provider = ['tokenfactory', 'token_factory'].includes(requested) ? 'nebius' : requested;
+  if (!['assemblyai', 'nvidia', 'nebius'].includes(provider)) throw new Error('LLM_PROVIDER must be nebius, nvidia or assemblyai. Unknown providers are never routed to AssemblyAI.');
+  let nebiusBase = env.NEBIUS_BASE_URL?.trim() || 'https://api.tokenfactory.nebius.com/v1';
+  if (provider === 'nebius') {
+    const url = new URL(nebiusBase);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !(url.hostname.endsWith('.nebius.com') || url.hostname === 'api.studio.nebius.ai')) throw new Error('NEBIUS_BASE_URL must be an HTTPS Nebius API base URL without credentials or query parameters.');
+    nebiusBase = nebiusBase.replace(/\/+$/, '');
+    if (!nebiusBase.endsWith('/v1')) throw new Error('NEBIUS_BASE_URL must end in /v1 (not /chat/completions).');
+  }
   return {
     assemblyKey: env.ASSEMBLYAI_API_KEY || '',
-    llmKey: direct ? env.NVIDIA_API_KEY || '' : env.ASSEMBLYAI_API_KEY || '',
-    llmUrl: direct ? 'https://integrate.api.nvidia.com/v1/chat/completions' : 'https://llmgw.us.assemblyai.com/v1/chat/completions',
-    llmProvider: direct ? 'nvidia' : 'assemblyai',
-    model: env.LLM_MODEL?.trim() || (direct ? 'nvidia/nvidia-nemotron-nano-9b-v2' : 'nemotron-nano-9b-v2'),
+    llmKey: provider === 'nebius' ? env.NEBIUS_API_KEY || env.TOKEN_FACTORY_API_KEY || '' : provider === 'nvidia' ? env.NVIDIA_API_KEY || '' : env.ASSEMBLYAI_API_KEY || '',
+    llmUrl: provider === 'nebius' ? `${nebiusBase}/chat/completions` : provider === 'nvidia' ? 'https://integrate.api.nvidia.com/v1/chat/completions' : 'https://llmgw.us.assemblyai.com/v1/chat/completions',
+    llmProvider: provider,
+    model: (provider === 'nebius' ? env.NEBIUS_MODEL?.trim() : '') || env.LLM_MODEL?.trim() || (provider === 'nebius' ? '' : provider === 'nvidia' ? 'nvidia/nvidia-nemotron-nano-9b-v2' : 'nemotron-nano-9b-v2'),
     speechModel: env.ASSEMBLYAI_STT_MODEL || 'universal-2',
     voice: env.ASSEMBLYAI_VOICE_ID || 'aai-mary',
   };
 }
+export const modelAuthorization = config => config.llmProvider === 'assemblyai' ? config.llmKey : `Bearer ${config.llmKey}`;
 
 function providerFailure(url, status, category = '', details = {}) {
-  const operation = url.includes('llmgw.') || url.includes('integrate.api.nvidia.com') ? 'Margaret’s reply' : url.includes('tts.') ? 'Margaret’s voice' : 'Speech transcription';
+  const operation = url.includes('llmgw.') || url.includes('integrate.api.nvidia.com') || url.includes('tokenfactory.') || url.includes('api.studio.nebius.ai') ? 'Margaret’s reply' : url.includes('tts.') ? 'Margaret’s voice' : 'Speech transcription';
   const reference = randomUUID();
   const hint = category === 'invalid_messages' ? 'The reply service rejected the conversation format. Please ask the prototype owner to check its configuration.'
     : category === 'invalid_parameter' ? 'The reply service rejected a configuration setting. Please ask the prototype owner to check it.'
@@ -67,15 +77,16 @@ async function checkedFetch(url, options, timeout = 25000) {
 
 const replySchema = z.object({ mode: z.enum(['resident', 'trainer']), affect: z.enum(['guarded', 'settling', 'heard']), reply: z.string().min(1).max(900) });
 export function replyRequest(config, session, text) {
+  if (!config.model) throw new ProviderError('Set NEBIUS_MODEL to the exact model ID from your Token Factory API example, then restart the backend.', 503);
   return {
     model: config.model,
-    messages: [{ role: 'system', content: `${persona}${config.model.includes('nemotron') ? '\n/no_think' : ''}${signals(text).force ? '\nThe latest turn may contain pressure. Respond to its actual subject, remain guarded, and preserve your choice; do not agree merely because the student insists.' : ''}` }, { role: 'user', content: 'Begin the fictional practice conversation as Margaret. The assistant turns below are what you have already said.' }, ...session.messages.map(m => ({ role: m.role === 'student' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: text }],
+    messages: [{ role: 'system', content: `${persona}${config.model.toLowerCase().includes('nemotron') ? '\n/no_think' : ''}${signals(text).force ? '\nThe latest turn may contain pressure. Respond to its actual subject, remain guarded, and preserve your choice; do not agree merely because the student insists.' : ''}` }, { role: 'user', content: 'Begin the fictional practice conversation as Margaret. The assistant turns below are what you have already said.' }, ...session.messages.map(m => ({ role: m.role === 'student' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: text }],
     max_tokens: 600, temperature: 0.55,
   };
 }
 export async function residentReply(config, session, text) {
   const body = replyRequest(config, session, text);
-  const response = await checkedFetch(config.llmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: config.llmProvider === 'nvidia' ? `Bearer ${config.llmKey}` : config.llmKey }, body: JSON.stringify(body) });
+  const response = await checkedFetch(config.llmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: modelAuthorization(config) }, body: JSON.stringify(body) });
   const result = await response.json();
   const content = result.choices?.[0]?.message?.content;
   if (typeof content !== 'string' || /<\/?(?:think|reasoning)>/i.test(content)) throw new ProviderError('The model returned an unusable reply. Your turn was not saved; please retry.');

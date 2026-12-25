@@ -1,4 +1,4 @@
-import { replyRequest } from './providers.js';
+import { replyRequest, modelAuthorization } from './providers.js';
 import { opening } from './scenario.js';
 
 // This command uses fixed fictional inputs, never a stored session. Its error
@@ -22,7 +22,7 @@ export async function diagnoseLLM(config, fetcher = globalThis.fetch) {
   const reports = [];
   async function probe(name, body) {
     try {
-      const response = await fetcher(config.llmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: config.llmProvider === 'nvidia' ? `Bearer ${config.llmKey}` : config.llmKey }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+      const response = await fetcher(config.llmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: modelAuthorization(config) }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
       const text = await response.text();
       let data;
       try { data = JSON.parse(text); } catch { data = { message: text }; }

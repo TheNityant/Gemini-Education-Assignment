@@ -32,9 +32,11 @@ C:\Users\<your-Windows-user>\Projects\Gemini-Foundation-Assignment-\.env
 It sits beside `package.json`, not inside `src` or `server`. Replace the placeholder after `ASSEMBLYAI_API_KEY=` and save:
 
 ```dotenv
-ASSEMBLYAI_API_KEY=YOUR_ACTUAL_KEY_HERE
-LLM_PROVIDER=assemblyai
-LLM_MODEL=nemotron-nano-9b-v2
+ASSEMBLYAI_API_KEY=YOUR_ACTUAL_ASSEMBLYAI_KEY
+LLM_PROVIDER=nebius
+NEBIUS_API_KEY=YOUR_TOKEN_FACTORY_KEY
+NEBIUS_BASE_URL=https://api.tokenfactory.nebius.com/v1
+NEBIUS_MODEL=EXACT_MODEL_ID_FROM_TOKEN_FACTORY
 ASSEMBLYAI_STT_MODEL=universal-2
 ASSEMBLYAI_VOICE_ID=aai-mary
 PORT=3001
@@ -178,3 +180,26 @@ LLM_MODEL=nvidia/nvidia-nemotron-nano-9b-v2
 ```
 
 Keep `ASSEMBLYAI_API_KEY` for STT/TTS and confirm those products are available. Confirm model access/usage terms in your NVIDIA account; this is not a promise of unlimited free inference. Restart after editing `.env`, then run `npm run diagnose:llm`. No provider is switched automatically and no billing plan is activated by the application. If your AssemblyAI account already has paid Gateway access, inspect the diagnostic report for a model-specific restriction instead.
+
+## Nebius Token Factory routing fix
+
+Token Factory keys are for Nebius Token Factory, even when the model is called NVIDIA Nemotron. They do not grant access to NVIDIA's own API or AssemblyAI Gateway. A log naming llmgw.us.assemblyai.com shows the old reply-provider setting is still active.
+
+Stop the backend, pull this update, configure LLM_PROVIDER=nebius, NEBIUS_API_KEY, NEBIUS_BASE_URL and NEBIUS_MODEL as above, and restart. Keep the actual AssemblyAI key for speech. Do not duplicate secret values across provider fields. In a hosted deployment, update the backend's environment variables as well; your laptop's .env is not deployed automatically.
+
+If you do not know the exact model ID, configure the provider/key first, then run:
+
+```powershell
+npm run models:llm
+```
+
+Copy one exact Nemotron ID into NEBIUS_MODEL. Model-name spelling and case must match your account's API example. For a regional endpoint, use its documented HTTPS Nebius base URL ending in /v1. The default is https://api.tokenfactory.nebius.com/v1.
+
+```powershell
+npm run diagnose:llm
+npm run dev
+```
+
+The backend should print Reply provider: nebius and a tokenfactory Nebius host. The application never sends NEBIUS_API_KEY to AssemblyAI. Unknown provider names fail explicitly. No new subscription, billing plan or provider is activated. The diagnostic performs small potentially billable model requests using your existing account; the model-list command only retrieves the catalogue.
+
+Official provider references: https://docs.tokenfactory.nebius.com/quickstart and https://nebius.com/services/token-factory/nemotron .

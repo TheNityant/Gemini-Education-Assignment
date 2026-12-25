@@ -85,3 +85,23 @@ test('plain text, nested validation errors and provider request IDs get safe use
   assert.deepEqual(invalid.metadata.parameters, ['max_tokens']);
   assert.equal(invalid.metadata.providerRequestId, '01234567-89ab-cdef-0123-456789abcdef');
 });
+
+test('Token Factory uses Nebius endpoint/key/Bearer and the exact model, never AssemblyAI routing', async t => {
+  const config = configuration({ LLM_PROVIDER: 'tokenfactory', NEBIUS_API_KEY: 'fixture-nebius-key', ASSEMBLYAI_API_KEY: 'fixture-stt-key', NEBIUS_MODEL: 'nvidia/fixture-Nemotron-model' });
+  assert.equal(config.llmProvider, 'nebius');
+  assert.equal(config.assemblyKey, 'fixture-stt-key');
+  stub(t, async (url, init) => {
+    assert.equal(url, 'https://api.tokenfactory.nebius.com/v1/chat/completions');
+    assert.equal(init.headers.authorization, 'Bearer fixture-nebius-key');
+    const request = JSON.parse(init.body);
+    assert.equal(request.model, 'nvidia/fixture-Nemotron-model');
+    assert.match(request.messages[0].content, /no_think/);
+    return json({ choices: [{ message: { content: '{"mode":"resident","affect":"heard","reply":"A cup of tea would be nice."}' } }] });
+  });
+  const result = await residentReply(config, { messages: [] }, 'Would you like tea?');
+  assert.equal(result.affect, 'heard');
+  assert.equal(configuration({ NEBIUS_API_KEY: 'fake' }).llmProvider, 'nebius');
+  assert.equal(configuration({ LLM_PROVIDER: 'nebius', NEBIUS_BASE_URL: 'https://api.tokenfactory.us-central1.nebius.com/v1/', NEBIUS_MODEL: 'exact-id' }).llmUrl, 'https://api.tokenfactory.us-central1.nebius.com/v1/chat/completions');
+  assert.throws(() => configuration({ LLM_PROVIDER: 'typo' }), /Unknown providers/);
+  assert.throws(() => configuration({ LLM_PROVIDER: 'nebius', NEBIUS_BASE_URL: 'https://unrelated.invalid/v1' }), /HTTPS Nebius/);
+});
