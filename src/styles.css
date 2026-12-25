@@ -367,3 +367,36 @@ footer > span:first-child { font: 18px var(--font-display); letter-spacing: -.05
   .brief-name { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { .mic-button.is-recording::after { animation: none; opacity: .6; } }
+
+/* Focused usability pass: shorter setup, readable controls, quiet reflection. */
+.container:not(.has-session) .page-heading { padding-block: 24px 20px; }
+.container:not(.has-session) .breadcrumb { display: none; }
+.container:not(.has-session) .page-heading h1 { font-size: clamp(30px, 3.4vw, 44px); }
+.is-setup .resident-panel { min-height: 0; padding: 24px 32px; }
+.is-setup .resident-intro h2 { font-size: 44px; }
+.is-setup .resident-quote { font-size: 28px; padding-block: 20px; }
+.is-setup .resident-context { padding-top: 16px; }
+.is-setup .objective { padding-top: 20px; }
+.setup { padding-block: 24px; }
+.setup h2 { font-size: 32px; }
+.setup-method { margin-block: 16px 24px; font-size: 15px; color: var(--color-muted); }
+.setup-description, .mode-help { font-size: 14px; }
+.mode-label, .checkbox-label, .composer label { font-size: 14px; }
+.start-note, .composer-hint, .voice-control-label, .latest-label { font-size: 13px; }
+.composer-status { font-size: 13px; align-items: center; }
+.composer-status > span { flex: 1 1 200px; }
+.message-meta strong, .message-meta time { font-size: 12px; }
+.personal-reflection { max-width: 760px; margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--color-rule); }
+.personal-reflection label { display: block; font-size: 18px; }
+.personal-reflection p { color: var(--color-muted); font-size: 13px; margin-block: 8px 12px; }
+.personal-reflection textarea { padding: 12px; font-size: 16px; min-height: 100px; resize: vertical; }
+@media (max-width: 720px) {
+  .container:not(.has-session) .page-heading { padding-block: 20px 16px; }
+  .is-setup .resident-panel { padding: 20px 24px; }
+  .is-setup .resident-intro h2 { font-size: 36px; }
+  .is-setup .resident-quote { font-size: 24px; padding-block: 16px; }
+  .setup { padding: 24px; }
+  .composer-status > span { flex-basis: 100%; }
+  .composer textarea { font-size: 16px; }
+  .voice-stage h2 { font-size: 30px; }
+}

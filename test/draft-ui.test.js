@@ -140,9 +140,16 @@ test('actual composer appends recordings, restores drafts, survives failure and 
   await settle(() => button('Send').click());
   await settle(() => button('Finish & reflect').click());
   assert.ok(document.querySelector('.reflection'));
+  await settle(() => {
+    const note = document.getElementById('reflection-note');
+    Object.getOwnPropertyDescriptor(dom.window.HTMLTextAreaElement.prototype, 'value').set.call(note, 'I would ask what feels comfortable.');
+    note.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
   await settle(() => button('View this turn').click());
   assert.equal(document.activeElement.id, 'turn-student', 'feedback evidence returns focus to the quoted student turn');
   assert.ok(document.getElementById('turn-student').classList.contains('is-highlighted'));
   assert.equal(document.getElementById('turn-student').querySelector('p').textContent, 'Would you rather wait?');
+  await settle(() => button('Your reflection').click());
+  assert.equal(document.getElementById('reflection-note').value, 'I would ask what feels comfortable.', 'personal reflection survives reviewing the source turn');
 
 });
