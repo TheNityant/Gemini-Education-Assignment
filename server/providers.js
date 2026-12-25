@@ -5,55 +5,76 @@ import { persona, signals } from './scenario.js';
 
 export class ProviderError extends Error { constructor(message, status = 502) { super(message); this.status = status; } }
 export function configuration(env = process.env) {
-  const direct = env.LLM_PROVIDER === 'nvidia';
+  const direct = env.LLM_PROVIDER?.trim().toLowerCase() === 'nvidia';
   return {
     assemblyKey: env.ASSEMBLYAI_API_KEY || '',
     llmKey: direct ? env.NVIDIA_API_KEY || '' : env.ASSEMBLYAI_API_KEY || '',
     llmUrl: direct ? 'https://integrate.api.nvidia.com/v1/chat/completions' : 'https://llmgw.us.assemblyai.com/v1/chat/completions',
     llmProvider: direct ? 'nvidia' : 'assemblyai',
-    model: env.LLM_MODEL || (direct ? 'nvidia/nvidia-nemotron-nano-9b-v2' : 'nemotron-nano-9b-v2'),
+    model: env.LLM_MODEL?.trim() || (direct ? 'nvidia/nvidia-nemotron-nano-9b-v2' : 'nemotron-nano-9b-v2'),
     speechModel: env.ASSEMBLYAI_STT_MODEL || 'universal-2',
     voice: env.ASSEMBLYAI_VOICE_ID || 'aai-mary',
   };
 }
 
-function providerFailure(url, status, category = '') {
+function providerFailure(url, status, category = '', details = {}) {
   const operation = url.includes('llmgw.') || url.includes('integrate.api.nvidia.com') ? 'Margaret’s reply' : url.includes('tts.') ? 'Margaret’s voice' : 'Speech transcription';
   const reference = randomUUID();
-  const hint = category === 'context_limit' ? 'The model context limit was reached. Finish this session and start a new one.'
+  const hint = category === 'invalid_messages' ? 'The provider rejected the conversation message structure. Run npm run diagnose:llm and share its diagnostic output.'
+    : category === 'invalid_parameter' ? 'The provider rejected a generation parameter. Run npm run diagnose:llm and share its diagnostic output.'
+    : category === 'access_not_enabled' ? 'The model is not enabled for this account or region. Check the provider dashboard.'
+    : category === 'context_limit' ? 'The model context limit was reached. Finish this session and start a new one.'
     : category === 'invalid_model' || status === 404 ? 'Check the configured model or voice ID and its availability in your provider account.'
     : status === 401 || status === 403 ? 'The provider rejected its credentials or account access. Check the server configuration.'
     : status === 402 ? 'The provider requires credits or billing access. Check the provider dashboard.'
     : status === 429 ? 'The provider is busy or its credit limit was reached. Please try again shortly.'
-    : status === 400 || status === 422 ? 'The provider rejected the request format or configuration. Check the model/voice settings and the reference in the backend log.'
+    : status === 400 || status === 422 ? 'The provider rejected the request format or configuration. Run npm run diagnose:llm for a reply failure; check the voice settings for a voice failure.'
     : status === 0 ? 'The service did not respond. Check the server connection and try again.'
     : 'The provider could not complete this request. Please try again.';
   const error = new ProviderError(`${operation} failed${status ? ` (provider HTTP ${status})` : ''}. ${hint} Reference: ${reference}.`, status === 0 ? 504 : 502);
   // Deliberately exclude provider bodies, request headers, audio and dialogue.
-  console.error('[provider_failure]', JSON.stringify({ reference, operation, providerHost: new URL(url).hostname, upstreamStatus: status || null, category: category || 'request_failed' }));
+  console.error('[provider_failure]', JSON.stringify({ reference, operation, providerHost: new URL(url).hostname, upstreamStatus: status || null, category: category || 'request_failed', ...details }));
   return error;
 }
+// Only fixed categories, known parameter names and UUID request IDs leave this
+// function. Provider error bodies may echo a key or dialogue and stay private.
+export function classifyProviderError(detail) {
+  const description = typeof detail === 'string' ? detail : JSON.stringify(detail ?? {});
+  const category = /context.{0,50}(?:limit|length)|maximum context/i.test(description) ? 'context_limit'
+    : /(?:access|subscription|entitlement).{0,80}(?:model|enabled|required)|model.{0,80}(?:access denied|not enabled)/i.test(description) ? 'access_not_enabled'
+    : /model.{0,80}(?:not supported|not found|unknown|invalid|unavailable|not recognized)|(?:unsupported|invalid|unknown).{0,30}model/i.test(description) ? 'invalid_model'
+    : /(?:messages?|roles?|conversation).{0,120}(?:alternat|first|last|unsupported|invalid|required|must|start|end)|(?:unsupported|invalid).{0,40}(?:role|message)/i.test(description) ? 'invalid_messages'
+    : /max_tokens|max_completion_tokens|temperature|top_p|unsupported.{0,30}parameter/i.test(description) ? 'invalid_parameter' : '';
+  const parameters = ['model', 'messages', 'max_tokens', 'max_completion_tokens', 'temperature', 'top_p', 'response_format'].filter(name => new RegExp(`\\b${name}\\b`, 'i').test(description));
+  const providerRequestId = typeof detail?.request_id === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(detail.request_id) ? detail.request_id : undefined;
+  return { category, metadata: { ...(providerRequestId ? { providerRequestId } : {}), ...(parameters.length ? { parameters } : {}) } };
+}
+
 async function checkedFetch(url, options, timeout = 25000) {
   let response;
   try { response = await fetch(url, { ...options, signal: AbortSignal.timeout(timeout) }); }
   catch { throw providerFailure(url, 0); }
   if (!response.ok) {
-    const detail = await response.json().catch(() => null);
-    // Inspect only to select a fixed error category; never display/log raw text.
-    const description = [detail?.message, detail?.error?.message, typeof detail?.error === 'string' ? detail.error : '', ...(Array.isArray(detail?.metadata?.errors) ? detail.metadata.errors : [])].filter(x => typeof x === 'string').join(' ');
-    const category = /context.{0,40}(?:limit|length)|maximum context/i.test(description) ? 'context_limit' : /model.{0,80}(?:not supported|not found|unknown|invalid|unavailable)/i.test(description) ? 'invalid_model' : '';
-    throw providerFailure(url, response.status, category);
+    const text = await response.text().catch(() => '');
+    let detail;
+    try { detail = JSON.parse(text); } catch { detail = text; }
+    const diagnosis = classifyProviderError(detail);
+    throw providerFailure(url, response.status, diagnosis.category, diagnosis.metadata);
+
   }
   return response;
 }
 
 const replySchema = z.object({ mode: z.enum(['resident', 'trainer']), affect: z.enum(['guarded', 'settling', 'heard']), reply: z.string().min(1).max(900) });
-export async function residentReply(config, session, text) {
-  const body = {
+export function replyRequest(config, session, text) {
+  return {
     model: config.model,
     messages: [{ role: 'system', content: `${persona}${config.model.includes('nemotron') ? '\n/no_think' : ''}${signals(text).force ? '\nThe latest turn may contain pressure. Respond to its actual subject, remain guarded, and preserve your choice; do not agree merely because the student insists.' : ''}` }, { role: 'user', content: 'Begin the fictional practice conversation as Margaret. The assistant turns below are what you have already said.' }, ...session.messages.map(m => ({ role: m.role === 'student' ? 'user' : 'assistant', content: m.text })), { role: 'user', content: text }],
     max_tokens: 600, temperature: 0.55,
   };
+}
+export async function residentReply(config, session, text) {
+  const body = replyRequest(config, session, text);
   const response = await checkedFetch(config.llmUrl, { method: 'POST', headers: { 'Content-Type': 'application/json', authorization: config.llmProvider === 'nvidia' ? `Bearer ${config.llmKey}` : config.llmKey }, body: JSON.stringify(body) });
   const result = await response.json();
   const content = result.choices?.[0]?.message?.content;
@@ -61,7 +82,7 @@ export async function residentReply(config, session, text) {
   let parsed;
   try { parsed = replySchema.parse(JSON.parse(content.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''))); }
   catch { throw new ProviderError('The model returned an unusable reply. Your turn was not saved; please retry.'); }
-  return { ...parsed, usage: { inputTokens: result.usage?.prompt_tokens || 0, outputTokens: result.usage?.completion_tokens || 0 } };
+  return { ...parsed, usage: { inputTokens: result.usage?.input_tokens ?? result.usage?.prompt_tokens ?? 0, outputTokens: result.usage?.output_tokens ?? result.usage?.completion_tokens ?? 0 } };
 }
 
 export async function transcribe(config, bytes, onCreated = () => {}) {

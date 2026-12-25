@@ -69,3 +69,19 @@ test('provider failures identify operation and HTTP status without leaking bodie
   globalThis.fetch = async () => new Response('private failure body', { status: 503 });
   await assert.rejects(synthesize(configuration({ ASSEMBLYAI_API_KEY: 'secret-key' }), 'fictional text'), /Margaret’s voice failed.*HTTP 503/);
 });
+
+test('Gateway-native usage fields are counted as well as OpenAI-compatible fields', async t => {
+  stub(t, async () => json({ choices: [{ message: { content: '{"mode":"resident","affect":"heard","reply":"A cup of tea would be lovely."}' } }], usage: { input_tokens: 83, output_tokens: 19 } }));
+  const result = await residentReply(configuration({ ASSEMBLYAI_API_KEY: 'fake' }), { messages: [] }, 'Would you like tea?');
+  assert.equal(result.usage.inputTokens, 83);
+  assert.equal(result.usage.outputTokens, 19);
+});
+
+test('plain text, nested validation errors and provider request IDs get safe useful categories', async () => {
+  const { classifyProviderError } = await import('../server/providers.js');
+  assert.equal(classifyProviderError('Unsupported role: system').category, 'invalid_messages');
+  const invalid = classifyProviderError({ detail: [{ loc: ['body', 'max_tokens'], msg: 'Input must be greater than zero' }], request_id: '01234567-89ab-cdef-0123-456789abcdef' });
+  assert.equal(invalid.category, 'invalid_parameter');
+  assert.deepEqual(invalid.metadata.parameters, ['max_tokens']);
+  assert.equal(invalid.metadata.providerRequestId, '01234567-89ab-cdef-0123-456789abcdef');
+});

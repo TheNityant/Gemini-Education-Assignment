@@ -18,6 +18,8 @@ For the complete voice prototype, set `ASSEMBLYAI_API_KEY` in `.env`, restart, a
 
 To use NVIDIA for the conversational model instead, set `LLM_PROVIDER=nvidia`, `NVIDIA_API_KEY`, and an account-supported `LLM_MODEL`. The example Nano model ID must be checked against your current NVIDIA account. AssemblyAI still supplies transcription and speech output. Provider models and voice IDs are configurable; the default `aai-mary` catalogue voice needs an audition before final submission.
 
+If a reply fails with provider HTTP 400, run `npm run diagnose:llm` locally and inspect/share its redacted report. It uses fixed fictional input and at most two small billed model calls; see [diagnostic instructions](docs/LOCAL_SETUP_WINDOWS.md#diagnose-a-provider-http-400).
+
 ## Use the prototype
 
 1. Start a session using fictional information only.

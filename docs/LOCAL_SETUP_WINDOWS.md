@@ -144,3 +144,23 @@ Keep your real `ASSEMBLYAI_API_KEY` and verify `LLM_PROVIDER=assemblyai` and `LL
 ## Session persistence
 
 The server creates `./data/sessions.sqlite` automatically; you do not need another key or service. Same browser + valid cookie resumes for 30 minutes, including after a backend restart. Another browser/device has a separate session. Use Start fresh to clear the previous session. Hosted containers need a persistent volume for this file; see README.
+
+## Diagnose a provider HTTP 400
+
+The status alone does not identify the rejected field. From the project folder, run:
+
+```powershell
+npm run diagnose:llm
+```
+
+The command loads `.env` locally. It sends a fixed fictional Margaret exchange using the same request builder as the app; no saved conversation or microphone data is read. If the application-shaped request returns 400/422, it also tries a minimal single-user-message request without temperature or the character prompt. At most two small calls are made and normal provider charges may apply.
+
+Share the printed diagnostic report, not `.env`. Configured keys are redacted from the report. Unlike normal app logs, the diagnostic can show the provider's validation text because its input is fixed and fictional. Successful generated replies are not dumped.
+
+- Application request 400, minimal request 200: inspect the error for message-role/parameter rejection; model access alone works.
+- Both requests 400: inspect the returned model/account/validation error. This is not enough by itself to declare a key invalid.
+- Application request 200 with validReplyFormat true: that small synthetic request works; the original session/context or an intermittent error may still need investigation.
+- 200 with validReplyFormat false: transport works but the model's output fails the app's format contract.
+- 401/403, 402 or 429: check account access, billing or rate limits respectively.
+
+The diagnostic never changes providers/models, enables a paid plan, or silently switches to scripted replies. A past error cannot be reconstructed from the app's locally generated reference alone. New normal failures include the provider request UUID when supplied and a safe parameter/category summary; raw provider bodies and conversation text remain excluded from app logs.
